@@ -2,13 +2,15 @@
   "name": "tiny-living-world",
   "version": "0.6.0",
   "private": true,
-  "description": "Tiny Living World — Willowbrook. A mobile-first 3D low-poly life simulator (single index.html, no build step).",
+  "description": "Tiny Living World \u2014 Willowbrook. A mobile-first 3D low-poly life simulator (single index.html, no build step).",
   "type": "module",
   "scripts": {
     "check": "node --experimental-vm-modules tests/check-syntax.mjs",
-    "test:sim": "node --test tests/sim.test.mjs tests/serve.test.mjs",
+    "test:sim": "node --test tests/sim.test.mjs tests/serve.test.mjs tests/widget.test.mjs",
     "serve": "node tools/serve.mjs",
-    "test": "node --experimental-vm-modules tests/check-syntax.mjs && node --test tests/sim.test.mjs tests/serve.test.mjs && node tests/smoke.mjs"
+    "test": "node --experimental-vm-modules tests/check-syntax.mjs && node --test tests/sim.test.mjs tests/serve.test.mjs tests/widget.test.mjs && node tests/smoke.mjs",
+    "build:widget": "node tools/build-widget.mjs",
+    "preview:widget": "node tools/preview-widget.mjs --png"
   },
   "devDependencies": {
     "playwright": "^1.50.0",
