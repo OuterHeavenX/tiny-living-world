@@ -17,6 +17,17 @@ You can alternatively connect this repository to Cloudflare Pages or Workers Sta
 
 Current version: **v0.6.0 — Living Minds** (shown on the title screen and in Settings).
 
+## Home Screen widget (iPhone/iPad, Scriptable)
+`widget/Willowbrook.js` runs the **real Willowbrook simulation** in a Home Screen widget using the free [Scriptable](https://scriptable.app) app. No server, no internet.
+- **The widget** shows the town as it is right now: the sky follows the time of day, windows light up at night, residents stand where they really are (walking between places, chatting, asleep), and building sites show scaffolding. Under the picture is today's *Willowbrook Times* headline or the latest happening. Small, medium, large and Lock Screen sizes work. The large widget also lists six residents and what they're doing; tap one to open their sheet.
+- **Tap it** to open the town: The Times, every resident's day, mood, goal, relationships and diary, **influence actions** (sponsor a festival, introduce two residents, encourage a goal or an investment, help with a job), skip ahead, and the pace setting.
+- **Pace:** *Real time* (the default: one town day per real day, and the town clock matches yours), *Relaxed* (about 4 town days a day) or *Game speed* (1×).
+- **Bring your town along:** in the game, Settings → *Export save file*. In the widget app, *Import my town from the game*. *Export this town for the game* works the other way.
+
+**Install:** in Scriptable tap **+**, paste the whole of `widget/Willowbrook.js`, name it *Willowbrook* and tap ▶ once. Then add a Scriptable widget to the Home Screen and choose the *Willowbrook* script.
+
+**Developing:** the widget is generated. Edit `widget/app.js` (or `src/sim`), then run `npm run build:widget`. `npm run preview:widget` renders every size to `widget/preview/widgets.png` without a phone. `tests/widget.test.mjs` checks that the generated file is current, that its simulation matches `src/sim` state for state, and that every widget size and app action runs.
+
 ## Controls
 - **Phone/tablet:** one-finger drag to orbit, two-finger pinch to zoom (moving both fingers also pans), tap a resident or a building.
 - **Desktop:** drag to orbit, right-drag or Shift-drag to pan, scroll to zoom, click a resident or building, **R** to reset the camera, **Esc** to close panels.
