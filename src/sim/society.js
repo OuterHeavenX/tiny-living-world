@@ -9,6 +9,7 @@ import {
   AMBITIONS, MILESTONE_LABELS, AMBITION_CATEGORY,
 } from './defs.js';
 import { MindMixin, ensureMinds } from './minds.js';
+import { TycoonMixin, ensureTycoon, TYCOON, TYCOON_GOALS } from './tycoon.js';
 
 export const SAVE_FORMAT = 5;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -63,7 +64,7 @@ export function createState(seed = 20261023, opts = {}) {
   for (const p of Object.values(st.people)) if (p.job?.employer?.startsWith('B') && st.businesses[p.job.employer].owner !== p.id) st.businesses[p.job.employer].employees.push(p.id);
   for (const [plot, f] of Object.entries(START_FOR_SALE)) { const p = st.plots[plot]; p.valuation = valuation(st, p); p.forSale = { price: Math.round(p.valuation * f), since: 1, seller: p.owner, reason: 'Town land sale' }; }
   for (const p of Object.values(st.plots)) { p.valuation = valuation(st, p); p.purchasePrice = p.valuation; }
-  ensureMinds(st);
+  ensureMinds(st); ensureTycoon(st);
   st.initialMoney = totalMoney(st);
   const S = new Society(st);
   S.record('town.founded', { text: 'Willowbrook’s eight residents begin a new chapter.', imp: 1, quiet: true });
@@ -77,13 +78,15 @@ function newBusiness(id, name, category, plot, owner, rep, day) {
 export function totalMoney(st) { return Object.values(st.accounts).reduce((a, b) => a + b, 0); }
 function valuation(st, p) {
   if (p.zoning.includes('park')) return 0;
-  const land = p.zoning.includes('commercial') ? 6200 : p.zoning.includes('civic') ? 9000 : 5200;
+  const families = st.player?.active ? Object.values(st.player.homes).filter(h => h.tenant).length : 0; // new families make land dearer
+  const land = (p.zoning.includes('commercial') ? 6200 : p.zoning.includes('civic') ? 9000 : 5200) * (1 + families * .04);
   const b = p.building && st.buildings[p.building];
   let bv = 0;
   if (b && b.status === 'standing' && !b.land) bv = (b.kind === 'house' ? 5200 : b.kind === 'townhall' ? 14000 : 4200) * (.6 + .4 * b.condition);
   const biz = p.business && st.businesses[p.business];
   const perf = biz && !['closed', 'for-sale'].includes(biz.status) ? clamp(avgProfit(biz, 14) * 18, -1500, 4000) : 0;
-  return Math.round((land + bv + perf) / 50) * 50;
+  const lease = st.player?.homes?.[p.id]?.tenant ? st.player.homes[p.id].rent * 30 : 0; // a rented house is worth its income
+  return Math.round((land + bv + perf + lease) / 50) * 50;
 }
 const avgProfit = (b, n) => { const h = b.hist.slice(-n); return h.length ? h.reduce((a, d) => a + d.profit, 0) / h.length : 0; };
 const avgCustomers = (b, n) => { const h = b.hist.slice(-n); return h.length ? h.reduce((a, d) => a + d.customers, 0) / h.length : 0; };
@@ -100,7 +103,7 @@ export class Society {
   byName(name) { return Object.values(this.s.people).find(p => p.name === name); }
   plotBySite(site) { return Object.values(this.s.plots).find(p => p.site === site); }
   nameOf(id) {
-    if (!id) return 'nobody'; if (id === 'town') return 'the Town of Willowbrook'; if (id === 'outside') return 'an outside buyer';
+    if (!id) return 'nobody'; if (id === 'town') return 'the Town of Willowbrook'; if (id === 'outside') return 'an outside buyer'; if (id === 'player') return this.playerName();
     if (this.s.people[id]) return this.s.people[id].name; if (this.s.businesses[id]) return this.s.businesses[id].name; if (this.s.investors[id]) return this.s.investors[id].name; if (this.s.plots[id]) return this.s.plots[id].address; return id;
   }
   plotName(pid) { const p = this.s.plots[pid]; const b = p.business && this.s.businesses[p.business]; const k = p.building && this.s.buildings[p.building]; return b && !['closed'].includes(b.status) ? b.name : k && k.status === 'standing' ? k.name : p.address; }
@@ -112,6 +115,7 @@ export class Society {
     return amount;
   }
   cash(id) { return this.s.accounts[id] ?? 0; }
+  valueOf(plot) { return valuation(this.s, plot); }
   debtOf(id) { return Object.values(this.s.loans).filter(l => l.borrower === id).reduce((a, l) => a + l.balance, 0); }
   lend(lender, borrower, amount, why, rate = .0006, term = 90) {
     const id = 'L' + (++this.s.seq.loan);
@@ -459,6 +463,7 @@ export class Society {
     return false;
   }
   hire(b, p) {
+    if (b.owner === p.id) { p.job = { employer: b.id, role: 'Owner', since: this.day }; p.occupation = CATEGORIES[b.category].label + ' owner'; this.career(p, `Runs ${b.name}`); return; } // an owner runs their own business, not works for it
     b.employees.push(p.id); b.hiring = false;
     p.job = { employer: b.id, role: CATEGORIES[b.category].label + ' assistant', since: this.day }; p.occupation = p.job.role;
     this.career(p, `Hired at ${b.name}`);
@@ -485,19 +490,20 @@ export class Society {
       if (!offering.length) continue;
       const weight = b => CATEGORIES[b.category].serves[g] * b.reputation * Math.pow(1 / b.priceMul, 1.7) * (1 + b.marketing * .25) * (s.town.demandMod[b.id] ?? 1) * (b.opening > 0 ? 1.4 : 1) * (b.category === 'gallery' && this.cash('R7') < 0 ? 1 : 1);
       const total = offering.reduce((a, b) => a + weight(b), 0) + OUTSIDE_SHARE * (s.market.outside?.[g] ?? 1);
-      const N = TOWNSFOLK * GROUPS[g].base * s.market.trend[g] * (mult[g] || 1);
+      const N = this.townsfolk() * GROUPS[g].base * s.market.trend[g] * (mult[g] || 1);
       for (const b of offering) b.today.customers += N * weight(b) / total;
     }
     for (const b of ops) this.closeBooks(b, day);
     // 2) households
     for (const p of Object.values(s.people)) this.household(p, day);
+    this.playerDaily(day);
     // 3) town treasury
     this.transfer('outside', 'treasury', TOWN.grant, 'state grant'); this.transfer('treasury', 'outside', TOWN.upkeep, 'upkeep');
     if (s.town.clerk && this.cash('treasury') < 800) { const c = s.people[s.town.clerk]; this.loseJob(c, null, 'town budget cuts'); }
     // 4) loans
     for (const l of Object.values(s.loans)) this.serviceLoan(l);
     // 5) property owners decide what to do with idle property; values move
-    for (const p of Object.values(s.plots)) { p.valuation = valuation(s, p); this.ownerPlan(p); if (p.forSale && day - p.forSale.since > 0 && (day - p.forSale.since) % 6 === 0) p.forSale.price = Math.round(p.forSale.price * .96 / 50) * 50; }
+    for (const p of Object.values(s.plots)) { p.valuation = valuation(s, p); this.ownerPlan(p); if (p.forSale && p.forSale.seller !== 'player' && day - p.forSale.since > 0 && (day - p.forSale.since) % 6 === 0) p.forSale.price = Math.round(p.forSale.price * .96 / 50) * 50; }
     // 6) ambitions, relationships cooling, influence points, approval, history
     for (const p of Object.values(s.people)) { this.checkAmbition(p); for (const r of Object.values(p.rel)) { if (s.abs - r.last > 5 * DAY) r.f = r.f > 0 ? Math.max(0, r.f - .006) : r.f; if (r.af > 0 && s.abs - r.last > 4 * DAY) r.af = Math.max(0, r.af - .01); } }
     for (const p of Object.values(s.people)) if (p.partner && weekday(day) === 4) { const q = s.people[p.partner]; if (p.id < q.id && this.rel(p.id, q.id).af > .2) this.scheduleDate(p, q); }
@@ -525,13 +531,16 @@ export class Society {
     let wages = 0;
     for (const e of b.employees.slice()) { const p = s.people[e]; if ((b.attended[e] || 0) >= 120 || weekday(day) >= 5) wages += this.transfer(b.id, e, c.wage, 'wages'); }
     const plot = s.plots[b.plot]; let rent = 0;
-    if (plot.owner !== b.owner) rent = this.transfer(b.id, plot.owner === 'town' ? 'treasury' : plot.owner, Math.round(plot.valuation * .0011), 'rent');
-    const ownerHere = (b.attended[b.owner] || 0) >= 120 || weekday(day) >= 5;
+    if (plot.owner !== b.owner) { rent = this.transfer(b.id, plot.owner === 'town' ? 'treasury' : plot.owner, Math.round(plot.valuation * .0011), 'rent'); if (plot.owner === 'player') this.earn('lease', rent); }
+    // your businesses are run by a part-time manager unless a resident works there
+    const staffed = b.owner === 'player' && (c.slots === 0 || b.employees.some(e => (b.attended[e] || 0) >= 120));
+    if (b.owner === 'player' && !staffed) wages += this.transfer(b.id, 'outside', c.wage * TYCOON.managerShare, 'manager');
+    const ownerHere = (b.attended[b.owner] || 0) >= 120 || weekday(day) >= 5 || b.owner === 'player';
     const profit = revenue - cogs - fixed - tax - wages - rent;
     s.today.revenue += revenue; s.today.customers += t.customers; s.today.wages += wages;
     // the owner pays themself from healthy reserves
     const reserve = c.fixed * 8;
-    if (this.cash(b.id) > reserve) { const draw = Math.min(60, (this.cash(b.id) - reserve) * .3); this.transfer(b.id, b.owner, draw, 'owner draw'); }
+    if (this.cash(b.id) > reserve) { const draw = this.transfer(b.id, b.owner, Math.min(60, (this.cash(b.id) - reserve) * .3), 'owner draw'); if (b.owner === 'player') this.earn('profits', draw); }
     b.hist.push({ day, customers: Math.round(t.customers * 10) / 10, revenue: Math.round(revenue), profit: Math.round(profit), cash: Math.round(this.cash(b.id)) }); if (b.hist.length > 60) b.hist.shift();
     // reputation follows service: the owner being there, enough staff, fair prices
     const bld = s.buildings[s.plots[b.plot].building];
@@ -550,6 +559,7 @@ export class Society {
     const ownerStrapped = s.people[b.owner] && this.cash(b.owner) < 220 && avg7 < 35;
     if (avg7 < ownerNeeds || cash < reserveMin || ownerStrapped) b.trouble += 1; else b.trouble = Math.max(0, b.trouble - (avg7 > ownerNeeds + 15 ? 2 : 1));
     // owners may prop up their business from personal savings
+    if (cash < 0 && b.owner === 'player') { const give = Math.min(-cash + c.fixed, Math.max(0, this.cash('player'))); if (give > 0) { this.transfer('player', b.id, give, 'owner investment'); s.player.today.costs += give; } }
     if (cash < 0 && owner && s.people[b.owner]) { const p = s.people[b.owner]; const give = Math.min(-cash + c.fixed, Math.max(0, this.cash(p.id) - 300)); if (give > 0) this.transfer(p.id, b.id, give, 'owner investment'); }
     const prev = b.status, debt = this.debtOf(b.id);
     if (b.trouble >= 4 && !['struggling', 'in-debt'].includes(b.status)) { b.status = debt > 0 ? 'in-debt' : 'struggling'; this.record('business.struggling', { who: [b.owner], plot: b.plot, biz: b.id, text: `${b.name} is facing financial trouble after ${b.trouble} difficult days.`, imp: 3, bizStatus: 'struggling', cause: `7-day average profit ${money(avg7)}, cash ${money(cash)}` }); }
@@ -558,7 +568,7 @@ export class Society {
     else if (b.status === 'growing' && avgProfit(b, 7) < 15) b.status = 'healthy';
     if (debt > 0 && b.status === 'struggling') b.status = 'in-debt';
     // hiring when the numbers allow it
-    const affordable = avgProfit(b, 14) > c.wage * 1.3 && cash > c.wage * 6 && b.hist.length >= 7;
+    const affordable = b.owner === 'player' ? cash > c.wage * 4 : avgProfit(b, 14) > c.wage * 1.3 && cash > c.wage * 6 && b.hist.length >= 7;
     b.hiring = b.employees.length < c.slots && affordable && !['struggling', 'in-debt'].includes(b.status);
     // recovery attempts, then closure only after sustained trouble and failed recovery
     if (b.trouble >= 4 && day - b.lastRecovery >= 4) this.recover(b, day);
@@ -640,9 +650,9 @@ export class Society {
     b.status = 'closed'; b.closedDay = this.day; b.hiring = false;
     for (const e of b.employees.slice()) this.loseJob(s.people[e], b, 'the business closed');
     // leftover money goes to creditors first, then the owner
-    for (const l of Object.values(s.loans).filter(l => l.borrower === b.id)) { const pay = Math.min(l.balance, Math.max(0, this.cash(b.id))); if (pay > 0) { this.transfer(b.id, l.lender, pay, 'loan repayment'); l.balance = r2(l.balance - pay); } if (owner && l.balance > 0) l.borrower = owner.id; }
+    for (const l of Object.values(s.loans).filter(l => l.borrower === b.id)) { const pay = Math.min(l.balance, Math.max(0, this.cash(b.id))); if (pay > 0) { this.transfer(b.id, l.lender, pay, 'loan repayment'); l.balance = r2(l.balance - pay); } if ((owner || b.owner === 'player') && l.balance > 0) l.borrower = owner ? owner.id : 'player'; }
     if (this.cash(b.id) > 0) this.transfer(b.id, b.owner, this.cash(b.id), 'closing balance');
-    else if (this.cash(b.id) < 0 && owner) this.transfer(owner.id, b.id, -this.cash(b.id), 'covering losses');
+    else if (this.cash(b.id) < 0 && (owner || b.owner === 'player')) this.transfer(owner ? owner.id : 'player', b.id, -this.cash(b.id), 'covering losses');
     if (owner) {
       owner.happiness = clamp(owner.happiness - 25, 0, 100); owner.stress = clamp(owner.stress + 30, 0, 100);
       if (owner.job?.employer === b.id) { owner.job = null; owner.occupation = 'Job seeker'; this.career(owner, `Closed ${b.name}`); }
@@ -662,7 +672,7 @@ export class Society {
     else if (job.employer === 'town') { if (job.role === 'Mayor') this.transfer('treasury', p.id, TOWN.mayorSalary, 'salary'); else this.transfer('treasury', p.id, TOWN.clerkWage, 'wages'); }
     else if (job.employer === 'self:repairs' && wd < 6) {
       const shop = Object.values(s.businesses).find(b => b.category === 'repair' && this.isOperating(b));
-      const jobs = TOWNSFOLK * GROUPS.repairs.base * s.market.trend.repairs * (shop ? .25 : .55);
+      const jobs = this.townsfolk() * GROUPS.repairs.base * s.market.trend.repairs * (shop ? .25 : .55);
       this.transfer('outside', p.id, jobs * 36, 'repair jobs'); this.transfer(p.id, 'outside', jobs * 12, 'parts');
     } else if (job.employer === 'self:paper') {
       const paper = s.town.paper, ads = Object.values(s.businesses).filter(b => this.isOperating(b) && b.status !== 'struggling');
@@ -825,7 +835,7 @@ export class Society {
     const s = this.s, c = CATEGORIES[cat]; let customers = 0;
     for (const [g, w] of Object.entries(c.serves)) {
       const others = Object.values(s.businesses).filter(b => this.isOperating(b) && b.plot !== plotId && CATEGORIES[b.category].serves[g]).reduce((a, b) => a + CATEGORIES[b.category].serves[g] * b.reputation, 0);
-      customers += TOWNSFOLK * GROUPS[g].base * s.market.trend[g] * w / (others + w + OUTSIDE_SHARE * (s.market.outside?.[g] ?? 1));
+      customers += this.townsfolk() * GROUPS[g].base * s.market.trend[g] * w / (others + w + OUTSIDE_SHARE * (s.market.outside?.[g] ?? 1));
     }
     return customers * (c.price - c.unitCost) * (1 - TOWN.salesTax) - c.fixed;
   }
@@ -836,7 +846,7 @@ export class Society {
     const b = plot.building && s.buildings[plot.building], biz = plot.business && s.businesses[plot.business], ownerP = s.people[plot.owner], inv = s.investors[plot.owner];
     const idle = !biz || biz.status === 'closed';
     if (!idle || plot.zoning.includes('residential') && !plot.zoning.includes('commercial') && b) return;
-    if (plot.owner === 'town') return;
+    if (plot.owner === 'town' || plot.owner === 'player') return;
     if ((plot.planDay || 0) > day) return;
     plot.planDay = day + 2;
     const cash = this.cash(plot.owner);
@@ -913,8 +923,13 @@ export class Society {
         }
         bids.push({ buyer: q.id, max: i.max, cat: i.cat });
       }
+      // families and landlords from out of town look at the houses you put on the market
+      if (plot.forSale.seller === 'player' && this.isHouse(plot) && day - plot.forSale.since >= 2 && price <= this.valueOf(plot) * 1.12 && this.rng() < .3) {
+        const id = 'I' + (++s.seq.inv); s.investors[id] = { id, name: ['the Fairweather family', 'Hollis Lettings', 'the Ashdown family', 'Greenway Homes'][(s.seq.inv - 1) % 4] }; s.accounts[id] = 0;
+        bids.push({ buyer: id, max: price, outside: true });
+      }
       // outside investors step in for properties nobody local wants
-      if (!bids.length && day - plot.forSale.since >= 14 && price <= plot.valuation * 1.05) {
+      if (!bids.length && day - plot.forSale.since >= 14 && price <= plot.valuation * 1.05 && plot.forSale.seller !== 'player') {
         const id = 'I' + (++s.seq.inv), NAMES = ['Maplewood Holdings', 'Riverside Ventures', 'Hillcrest Partners', 'Brookside Family Trust'];
         s.investors[id] = { id, name: NAMES[(s.seq.inv - 1) % NAMES.length] }; s.accounts[id] = 0;
         bids.push({ buyer: id, max: price, cat: Object.keys(CATEGORIES).sort((a, b) => this.expectedProfit(b, plot.id) - this.expectedProfit(a, plot.id))[0], outside: true });
@@ -931,10 +946,10 @@ export class Society {
     if (!plot.forSale || plot.owner === buyer) return false; // atomic: one sale per listing
     const outsider = !!s.investors[buyer];
     if (outsider) this.transfer('outside', buyer, price + 12000, 'outside capital');
-    const cash = this.cash(buyer), need = price - Math.max(0, cash - 300);
+    const cash = this.cash(buyer), need = price - Math.max(0, cash - (buyer === 'player' ? 0 : 300));
     let loan = null;
     if (need > 0) { if (s.people[buyer] && need <= 7000 - this.debtOf(buyer)) loan = this.lend('bank', buyer, need, 'mortgage', .0005, 300); else return false; }
-    this.transfer(buyer, seller === 'town' ? 'treasury' : seller, price, 'property sale');
+    this.transfer(buyer, seller === 'town' ? 'treasury' : seller, price, 'property sale'); if (seller === 'player') this.earn('sales', price);
     // the seller's outstanding debts are settled from the proceeds
     if (s.people[seller]) for (const l of Object.values(s.loans).filter(l => l.borrower === seller && l.lender === 'bank')) { const pay = Math.min(l.balance, Math.max(0, this.cash(seller) - 100)); if (pay > 0) { this.transfer(seller, 'bank', pay, 'loan payoff'); l.balance = r2(l.balance - pay); } }
     const old = plot.ownerHistory[plot.ownerHistory.length - 1]; if (old) old.to = this.day;
@@ -945,6 +960,7 @@ export class Society {
     const others = bids.filter(b => b.buyer !== buyer).map(b => b.buyer);
     this.record('property.sold', { who: [buyer, seller, ...others].filter(x => s.people[x]), plot: plot.id, text: `${this.nameOf(buyer)} bought ${plot.address} from ${this.nameOf(seller)} for ${money(price)}${others.length ? ` after outbidding ${others.map(o => this.nameOf(o)).join(' and ')}` : ''}.`, imp: 4, data: { price, loan: !!loan, bidders: bids.length }, property: true });
     const bp = s.people[buyer]; if (bp) this.checkAmbition(bp);
+    if (seller === 'player' || buyer === 'player') { if (seller === 'player') this.tenantsLeave?.(plot, 'the house was sold'); this.checkPlayerGoals(); }
     s.visualVer++;
     return true;
   }
@@ -974,12 +990,13 @@ export class Society {
     const s = this.s, ph = PHASES[pr.type][pr.phase];
     if (pr.paidPhase >= pr.phase) { if (pr.status === 'paused-funds') { pr.status = 'active'; pr.blocker = null; } return true; }
     const cost = Math.round(pr.budget * ph.cost), payer = pr.source === 'sandbox' ? 'sandbox' : pr.owner;
-    if (payer === 'sandbox' || this.cash(payer) >= cost) { this.transfer(payer, 'outside', cost, 'construction'); pr.spent += cost; pr.paidPhase = pr.phase; s.today.construction += cost; if (pr.status === 'paused-funds') { pr.status = 'active'; pr.blocker = null; pr.pausedSince = null; this.record('project.resumed', { who: [pr.owner].filter(x => s.people[x]), plot: pr.plot, text: `Work resumed on the ${pr.title}.`, imp: 2 }); } return true; }
+    if (payer === 'sandbox' || this.cash(payer) >= cost) { this.transfer(payer, 'outside', cost, 'construction'); if (payer === 'player') s.player.today.costs += cost; pr.spent += cost; pr.paidPhase = pr.phase; s.today.construction += cost; if (pr.status === 'paused-funds') { pr.status = 'active'; pr.blocker = null; pr.pausedSince = null; this.record('project.resumed', { who: [pr.owner].filter(x => s.people[x]), plot: pr.plot, text: `Work resumed on the ${pr.title}.`, imp: 2 }); } return true; }
     // try a construction loan before stopping work
+    if (payer === 'player' && cost <= this.playerCredit()) { this.lend('bank', 'player', cost, 'construction loan', TYCOON.loanRate, TYCOON.loanTerm); return this.tryFundPhase(pr); }
     if (s.people[payer] && this.debtOf(payer) + cost <= 16000) { this.lend('bank', payer, cost, 'construction loan', .0005, 200); return this.tryFundPhase(pr); }
     if (s.investors[payer]) { this.transfer('outside', payer, cost, 'outside capital'); return this.tryFundPhase(pr); }
     if (pr.status !== 'paused-funds') { pr.status = 'paused-funds'; pr.pausedSince = this.day; pr.blocker = `Waiting for ${money(cost)} to pay for “${ph.label}”`; this.record('project.paused', { who: [pr.owner].filter(x => s.people[x]), plot: pr.plot, text: `Work stopped on the ${pr.title}: the owner ran out of money.`, imp: 3, cause: pr.blocker, property: true }); }
-    else if (this.day - pr.pausedSince >= 12) { // recovery path: sell the unfinished project rather than leave it stuck
+    else if (this.day - pr.pausedSince >= 12 && payer !== 'player') { // recovery path: sell the unfinished project rather than leave it stuck
       pr.blocker = 'Owner is selling the unfinished project'; this.listForSale(s.plots[pr.plot], 'unfinished construction');
     }
     return false;
@@ -1014,6 +1031,7 @@ export class Society {
         plot.building = id; plot.buildingHistory.push({ building: id, name: pr.target.name, kind: bld.kind, from: this.day, to: null });
       } else { bld.kind = pr.target.kind; bld.name = pr.target.name; bld.original = false; bld.condition = clamp(bld.condition + .35, 0, 1); plot.buildingHistory.push({ building: bld.id, name: pr.target.name, kind: bld.kind, from: this.day, to: null, renovated: true }); }
       if (pr.target.category) this.openBusiness(plot, pr.target.category, pr.target.name, pr.owner, pr.source);
+      if (pr.owner === 'player') s.player.stats.built++;
       this.record('project.completed', { who: [pr.owner].filter(x => s.people[x]), plot: plot.id, text: `The ${pr.title} is complete after ${this.day - pr.started + 1} days (${money(pr.spent)} spent).`, imp: 3, property: true });
     }
     s.visualVer++;
@@ -1024,7 +1042,7 @@ export class Society {
     s.accounts[id] = 0; b.opening = 3;
     const seed = Math.min(C.startCash, Math.max(0, this.cash(owner) - 150));
     this.transfer(owner, id, seed, 'starting capital');
-    if (this.cash(id) < C.startCash * .5 && s.people[owner]) this.lend('bank', id, 600, 'start-up loan', .0006, 150);
+    if (this.cash(id) < C.startCash * .5 && (s.people[owner] || owner === 'player')) this.lend('bank', id, 600, 'start-up loan', .0006, 150);
     plot.business = id;
     const p = s.people[owner];
     if (p && (!p.job || p.job.employer.startsWith('self') || p.ambition.key === 'repair-shop' || p.ambition.key === 'fresh-start' || p.ambition.key === 'own-business')) {
@@ -1164,7 +1182,7 @@ export class Society {
   }
 
   /* ---------- player: observer / influence / sandbox ---------- */
-  setMode(mode) { if (['observer', 'influence', 'sandbox'].includes(mode)) this.s.town.mode = mode; return this.s.town.mode; }
+  setMode(mode) { if (['observer', 'influence', 'sandbox', 'tycoon'].includes(mode)) this.s.town.mode = mode; return this.s.town.mode; }
   influence(action, a = {}) {
     const s = this.s, inf = s.town.influence, day = this.day;
     if (s.town.mode !== 'influence') return { ok: false, message: 'Switch to Influence mode first.' };
@@ -1301,7 +1319,7 @@ export class Society {
     const s = this.s, issues = [];
     const total = totalMoney(s); if (Math.abs(total - s.initialMoney) > .5) issues.push(`money not conserved: ${r2(total)} vs ${r2(s.initialMoney)}`);
     for (const [id, v] of Object.entries(s.accounts)) if (!Number.isFinite(v)) issues.push(`account ${id} is not a number`);
-    const ownerOk = o => o === 'town' || s.people[o] || s.investors[o];
+    const ownerOk = o => o === 'town' || o === 'player' || s.people[o] || s.investors[o];
     for (const p of Object.values(s.plots)) {
       if (!ownerOk(p.owner)) issues.push(`plot ${p.id} has unknown owner ${p.owner}`);
       if (p.building && !s.buildings[p.building]) issues.push(`plot ${p.id} points to missing building`);
@@ -1321,7 +1339,7 @@ export class Society {
   toJSON() { return this.s; }
   static fromJSON(obj) {
     if (!obj || typeof obj !== 'object' || obj.format !== SAVE_FORMAT || !obj.people || !obj.plots || !obj.accounts) throw new Error('not a v5 society state');
-    return new Society(ensureMinds(obj));
+    return new Society(ensureTycoon(ensureMinds(obj)));
   }
   // Older saves (v0.1/v0.2) had needs, friendships and memories only: build a fresh society around them.
   static migrate(old, seed) {
@@ -1338,5 +1356,5 @@ export class Society {
     return S;
   }
 }
-Object.assign(Society.prototype, MindMixin);
-export { CATEGORIES, PLOTS, PEOPLE, AMBITIONS, MILESTONE_LABELS, DAY, HOUR, WEEKDAYS, weekday, dayOf, hourOf };
+Object.assign(Society.prototype, MindMixin, TycoonMixin);
+export { TYCOON, TYCOON_GOALS, HOUSE, CATEGORIES, PLOTS, PEOPLE, AMBITIONS, MILESTONE_LABELS, DAY, HOUR, WEEKDAYS, weekday, dayOf, hourOf };

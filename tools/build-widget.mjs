@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
-const MODULES = ['defs', 'minds', 'society']; // dependency order
+const MODULES = ['defs', 'minds', 'tycoon', 'society']; // dependency order
 
 // Turns one ES module into a function scope that returns its exports.
 function wrap(name) {

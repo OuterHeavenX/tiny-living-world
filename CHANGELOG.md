@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.7.0 — Tycoon
+Play the property game yourself. Town → Play → **Tycoon**.
+
+- **Move in** with $10,000 of savings; a 💰 wallet pill shows your cash and opens your portfolio.
+- **Buy** anything on the market, or **make offers** on other plots: owners weigh your offer against the valuation and how their business is doing, Town Hall sells its land, nobody sells their home, and a refusal tells you roughly what would work.
+- **Build** rental houses or businesses on land you own (construction or renovation, paid stage by stage, permits voted by Town Hall), **demolish**, **close** a business, **sell** at your price or take it off the market.
+- **Earn**: tenant families rent your houses (fair rent fills them quickly; high rent or neglect empties them), your businesses run with a part-time manager and send you an owner’s draw, you can collect profits and set prices, and shops on your land pay you rent. Every family you house adds customers for the whole town and raises land values.
+- **Bank**: borrow against what you own, repay daily or early.
+- **Goals** and a portfolio view with net worth and income charts; property panels show what you can do with each plot, with profit forecasts.
+- `src/sim/tycoon.js`; save format unchanged (older saves load with no player). A town where nobody plays runs exactly as before.
+- Fix: a resident whose first business closed could be hired as an employee by their own second business.
+- Tests: `tests/tycoon.test.mjs` (buying, offers, houses and tenants, rent too high, businesses, leases, loans, selling, saves, 20 towns of random play).
+
 ## v0.6.0 — Living Minds
 Residents become less predictable, and can optionally be driven by a language model running on your own computer.
 

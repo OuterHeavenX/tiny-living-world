@@ -188,7 +188,15 @@ body:not(.in-game) .ingame-only{display:none}
 .charts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .chart{background:rgba(255,255,255,.06);border-radius:12px;padding:6px 8px}
 .chart small{color:var(--muted);font-size:11px}
-.modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.modes{display:grid;grid-template-columns:repeat(2,1fr);gap:6px}
+#walletPill{top:calc(var(--sat) + var(--edge) + 52px);right:calc(var(--sar) + var(--edge));padding:5px 12px;min-height:36px;color:#fff;font:inherit;font-weight:700;font-variant-numeric:tabular-nums;cursor:pointer;gap:6px}
+#walletPill[hidden]{display:none}
+#walletPill.up{animation:walletUp .9s}
+@keyframes walletUp{0%{box-shadow:0 0 0 0 rgba(159,211,138,.9)}100%{box-shadow:0 0 0 12px rgba(159,211,138,0)}}
+body.panel-open #walletPill,body.sheet-open #walletPill{opacity:.0;pointer-events:none}
+.goal{display:flex;gap:8px;align-items:baseline}.goal b{flex:none;width:1.2em;text-align:center}.goal.done{color:var(--muted)}.goal.done b{color:#9fd38a}
+.mine{background:rgba(242,196,109,.12);border-radius:10px;padding:7px 9px !important;margin-bottom:4px;border-top:0 !important}
+.tycoon-intro{background:rgba(255,255,255,.07);border-radius:12px;padding:10px 12px;margin:8px 0}
 .modes button{min-height:52px;flex-direction:column;gap:0;background:rgba(255,255,255,.1);color:#fff;font-size:13.5px}
 .modes button small{font-weight:500;font-size:11px;color:var(--muted)}
 .modes button[aria-pressed="true"]{background:var(--accent);color:#2b2414}
@@ -240,6 +248,7 @@ body.panel-open #dock,body.panel-open #ticker{opacity:0;pointer-events:none;tran
     <button id="speed" aria-label="Simulation speed">1×</button>
     <button id="menu" aria-label="Menu and settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   </div>
+  <button id="walletPill" class="pill glass" hidden aria-label="Your money — open Tycoon"><span aria-hidden="true">💰</span><span id="walletCash">$0</span></button>
   <div id="hint" class="glass">Drag to orbit · Pinch to zoom · Tap a resident or building</div>
   <div id="toast" class="glass" role="status"></div>
   <button id="ticker" aria-label="Latest town news — open happenings" tabindex="-1"><span aria-hidden="true">📰</span><span id="tickerText"></span></button>
@@ -306,7 +315,7 @@ body.panel-open #dock,body.panel-open #ticker{opacity:0;pointer-events:none;tran
       <button id="btnNew">New Game</button>
       <button id="btnSettings" class="ghost">Settings</button>
     </div>
-    <p class="ver" id="verWelcome">v0.6.0</p>
+    <p class="ver" id="verWelcome">v0.7.0</p>
   </div>
 </div>
 
@@ -340,7 +349,7 @@ body.panel-open #dock,body.panel-open #ticker{opacity:0;pointer-events:none;tran
       <input id="importFile" type="file" accept="application/json,.json" hidden>
       <button id="setDelete" class="danger">Delete saved town</button>
     </div>
-    <p class="ver" id="verSettings">Tiny Living World v0.6.0</p>
+    <p class="ver" id="verSettings">Tiny Living World v0.7.0</p>
   </div>
 </div>
 
@@ -349,9 +358,9 @@ import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.m
 import { buildWorld } from './src/world.js';
 import { buildCharacter, animateCharacter, makeBubble, createNav, insideFootprint, FOOTPRINTS, segmentBlocked, moodOf, setDynamicFootprint } from './src/residents.js';
 import { createMind } from './src/ai/mind.js';
-import { Society, SAVE_FORMAT, money, CATEGORIES, AMBITIONS, DAY, WEEKDAYS, weekday } from './src/sim/society.js';
+import { Society, SAVE_FORMAT, money, CATEGORIES, AMBITIONS, DAY, WEEKDAYS, weekday, HOUSE, TYCOON } from './src/sim/society.js';
 
-const GAME_VERSION = '0.6.0';
+const GAME_VERSION = '0.7.0';
 const SAVE_KEY = 'tlw-save';          // unchanged from v0.1 so existing saves keep working
 const SETTINGS_KEY = 'tlw-settings';
 const $ = id => document.getElementById(id);
@@ -1033,8 +1042,10 @@ dragSheet($('town'), [$('townGrab')], closePanels);
 let lastTownKey = '';
 function renderTown(force) {
   if (!townOpen) return;
-  const key = townTab + '|' + society.s.seq.ev + '|' + paperIndex + '|' + society.s.town.mode + '|' + society.s.town.influence.points + '|' + (townTab === 'places' ? Math.floor(simNow() / 30) : '');
-  if (!force && key === lastTownKey) return; lastTownKey = key;
+  const key = townTab + '|' + society.s.seq.ev + '|' + paperIndex + '|' + society.s.town.mode + '|' + society.s.town.influence.points + '|' + (townTab === 'places' ? Math.floor(simNow() / 30) : '') + (townTab === 'play' ? '|' + Math.round(society.cash('player')) + '|' + society.day : '');
+  if (!force && key === lastTownKey) return;
+  if (!force && isEditing($('townBody'))) return; // don't redraw under someone choosing or typing
+  lastTownKey = key;
   for (const b of $('townTabs').children) b.setAttribute('aria-selected', String(b.dataset.tab === townTab));
   const D = society.dashboard();
   $('townSub').textContent = `Day ${D.day} · ${WEEKDAYS[weekday(D.day)]} · ${D.population} residents`;
@@ -1042,6 +1053,7 @@ function renderTown(force) {
   body.replaceChildren(...(townTab === 'overview' ? overview(D) : townTab === 'times' ? timesView() : townTab === 'places' ? placesView() : playView()));
   body.scrollTop = keepScroll;
 }
+function isEditing(root) { const a = document.activeElement; return !!(a && root.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'SELECT')); }
 function spark(values, color = '#f2c46d', zero = false) {
   const w = 160, h = 46, svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('viewBox', `0 0 ${w} ${h}`); svg.setAttribute('class', 'spark'); svg.setAttribute('preserveAspectRatio', 'none');
   if (values.length < 2) return svg;
@@ -1093,7 +1105,7 @@ function statusChip(pl) {
 function placesView() {
   return [el('ul', { class: 'list' }, ...Object.values(society.s.plots).map(pl => el('li', { class: 'place', 'data-plot': pl.id, tabIndex: 0 }, el('span', {}, el('b', { text: society.plotName(pl.id) }), el('br'), el('small', { text: `${pl.id} · ${pl.address} · ${society.nameOf(pl.owner)}` })), statusChip(pl))))];
 }
-const MODE_INFO = { observer: ['Observer', 'Watch only'], influence: ['Influence', 'Nudge, with limits'], sandbox: ['Sandbox', 'Change anything'] };
+const MODE_INFO = { observer: ['Observer', 'Watch only'], influence: ['Influence', 'Nudge, with limits'], sandbox: ['Sandbox', 'Change anything'], tycoon: ['Tycoon', 'Buy, build, earn'] };
 function playView() {
   const T = society.s.town, mode = T.mode, out = [];
   out.push(el('div', { class: 'modes' }, ...Object.entries(MODE_INFO).map(([k, [t, sub]]) => el('button', { 'aria-pressed': String(mode === k), onclick: () => { society.setMode(k); toast(t + ' mode'); renderTown(true); } }, t, el('small', { text: sub })))));
@@ -1102,7 +1114,8 @@ function playView() {
   const plots = filter => el('select', {}, ...Object.values(society.s.plots).filter(filter).map(p => el('option', { value: p.id, text: society.plotName(p.id) + ' (' + p.id + ')' })));
   const row = (label, sub, controls, btn, fn) => { const b = el('button', { class: 'primary', text: btn }); b.onclick = () => fn(...controls.map(c => c.value)); return el('div', { class: 'act' }, el('label', {}, label, el('small', { text: sub })), ...controls, b); };
   const done = res => { modeMsg = res.message; toast(res.ok ? '✓ ' + res.message : res.message); renderTown(true); if (res.ok) syncPlots(); };
-  if (mode === 'observer') out.push(el('p', { text: 'Willowbrook runs itself. Residents make their own choices, businesses rise and fall, and the Times reports what really happened. Switch to Influence to nudge residents (they may say no), or Sandbox to change the town directly.' }));
+  if (mode === 'observer') out.push(el('p', { text: 'Willowbrook runs itself. Residents make their own choices, businesses rise and fall, and the Times reports what really happened. Switch to Influence to nudge residents (they may say no), Sandbox to change the town directly, or Tycoon to move in and play the property game yourself.' }));
+  if (mode === 'tycoon') out.push(...tycoonView(row, done));
   if (mode === 'influence') {
     out.push(el('p', {}, el('b', { text: `Influence: ${T.influence.points} of 3 points` }), ' — one point returns each day. Residents decide for themselves and can refuse.'));
     const forSale = p => !!p.forSale;
@@ -1134,6 +1147,121 @@ function playView() {
 }
 let modeMsg = '';
 
+/* ================= Tycoon: your money, your properties ================= */
+const KIND_LABEL = { land: 'Land', building: 'Empty building', house: 'Rental house', business: 'Business', construction: 'Building', renovation: 'Renovating', demolition: 'Demolition' };
+const offerSteps = v => [1, 1.15, 1.3, 1.5, 1.8].map(f => Math.round(v * f / 250) * 250);
+function tycoonView(row, done) {
+  const P = society.playerSummary(), out = [];
+  if (!P.active) {
+    const name = el('input', { class: 'txt', type: 'text', maxLength: 24, placeholder: 'Your name', value: '' });
+    const go = el('button', { class: 'primary', text: `Move to Willowbrook with ${money(TYCOON.startCash)}` });
+    go.onclick = () => { const res = society.playerStart(name.value); done(res); updateWallet(true); };
+    out.push(el('div', { class: 'tycoon-intro' },
+      el('p', { style: 'margin:0 0 6px' }, el('b', { text: 'Play the property game.' }), ' You arrive with your savings. Buy land, build houses to rent out and businesses to run, borrow from the bank, and sell when the price is right.'),
+      el('p', { style: 'margin:0 0 8px;color:var(--muted);font-size:12.5px', text: 'The town keeps living around you: residents bid against you, Town Hall votes on your permits, and every family you house becomes a customer for the shops.' }),
+      el('div', { class: 'act', style: 'border:0;padding:0' }, name, go)));
+    return out;
+  }
+  const tile = (v, label) => el('div', { class: 'tile' }, el('b', { text: String(v) }), el('small', { text: label }));
+  const y = P.yesterday;
+  out.push(el('div', { class: 'tiles' }, tile(money(P.cash), 'Cash'), tile(money(P.worth), 'Net worth'), tile(y ? money(y.income) : '—', 'Earned yesterday'),
+    tile(P.debt ? money(P.debt) : '$0', 'You owe'), tile(money(P.credit), 'Bank will lend'), tile(P.tenants, P.tenants === 1 ? 'Tenant family' : 'Tenant families')));
+  if (P.hist.length >= 2) out.push(el('div', { class: 'charts' }, el('div', { class: 'chart' }, el('small', { text: 'Net worth' }), spark(P.hist.map(h => h.worth), '#9fd38a')), el('div', { class: 'chart' }, el('small', { text: 'Daily income' }), spark(P.hist.map(h => h.income), '#f2c46d', true))));
+  if (y && (y.rent || y.lease || y.profits)) out.push(el('p', { style: 'margin:6px 0;color:var(--muted);font-size:12.5px', text: `Yesterday: ${money(y.rent)} rent · ${money(y.lease)} from tenants’ shops · ${money(y.profits)} business profits · ${money(y.costs)} costs` }));
+  // what you own
+  out.push(el('h4', { text: P.props.length ? `Your properties (${P.props.length})` : 'Your properties' }));
+  if (!P.props.length) out.push(el('p', { style: 'color:var(--muted)', text: 'Nothing yet. Buy something on the market below, or make an offer. Tap any building on the map to see what you can do with it.' }));
+  else out.push(el('ul', { class: 'list' }, ...P.props.map(pr => {
+    const bits = [];
+    if (pr.project) bits.push(pr.project.status === 'paused-funds' ? '⚠ ' + pr.project.blocker : pr.project.title);
+    if (pr.house) bits.push(pr.house.tenant ? `${pr.house.tenant} · ${money(pr.house.rent)}/day` : `Empty · asking ${money(pr.house.rent)}/day (fair ${money(pr.house.fair)})`);
+    if (pr.business) bits.push(`${pr.business.name}${pr.business.mine ? '' : ' (tenant)'} · ${money(pr.business.profit7)} profit this week`);
+    bits.push(`worth ${money(pr.value)}${pr.paid ? ' · paid ' + money(pr.paid) : ''}`);
+    if (pr.forSale) bits.push(`on the market at ${money(pr.forSale)}`);
+    return el('li', { class: 'place mine', 'data-plot': pr.id, tabIndex: 0 }, el('span', {}, el('b', { text: pr.name }), el('br'), el('small', { text: bits.join(' · ') })), el('span', { class: 'chip ' + (pr.kind === 'business' || pr.house?.tenant ? 'good' : pr.project ? 'info' : ''), text: KIND_LABEL[pr.kind] || pr.kind }));
+  })));
+  // the market
+  out.push(el('h4', { text: 'For sale' }));
+  if (!P.market.length) out.push(el('p', { style: 'color:var(--muted)', text: 'Nothing is on the market right now. Make an offer instead, or wait — owners list property when their plans change.' }));
+  else out.push(el('ul', { class: 'list' }, ...P.market.map(m => {
+    const b = el('button', { class: 'primary', text: 'Buy ' + money(m.price) }); b.onclick = e => { e.stopPropagation(); done(society.tycoon('buy', { plot: m.id })); updateWallet(true); };
+    return el('li', { class: 'place', 'data-plot': m.id, tabIndex: 0 }, el('span', {}, el('b', { text: m.name }), el('br'), el('small', { text: `${m.address} · from ${m.seller} · valued at ${money(m.value)}${m.residential ? ' · houses allowed' : ''}` })), b);
+  })));
+  if (P.offerable.length) {
+    const plotSel = el('select', {}, ...P.offerable.map(o => el('option', { value: o.id, text: `${o.name} (${o.owner})` })));
+    const amt = el('select', {}); const fill = () => { const o = P.offerable.find(x => x.id === plotSel.value); amt.replaceChildren(...offerSteps(o.value).map(v => el('option', { value: v, text: money(v) }))); };
+    plotSel.onchange = fill; fill();
+    out.push(row('Make an offer', 'Owners who are doing well want a lot more than the valuation; struggling ones may take less', [plotSel, amt], 'Offer', (plot, amount) => { done(society.tycoon('offer', { plot, amount: +amount })); updateWallet(true); }));
+  }
+  // the bank
+  const borrow = el('select', {}, ...[1000, 2500, 5000, 10000].filter(v => v <= P.credit).map(v => el('option', { value: v, text: money(v) })));
+  if (borrow.options.length) out.push(row('Borrow from the bank', `Repaid over ${TYCOON.loanTerm} days with a little interest each day`, [borrow], 'Borrow', amount => { done(society.tycoon('borrow', { amount: +amount })); updateWallet(true); }));
+  if (P.debt > 0 && P.cash > 0) { const pay = el('select', {}, el('option', { value: P.cash, text: 'Everything I can' }), ...[500, 1000, 2500].filter(v => v < P.cash).map(v => el('option', { value: v, text: money(v) }))); out.push(row('Pay back loans', '', [pay], 'Repay', amount => { done(society.tycoon('repay', { amount: +amount })); updateWallet(true); })); }
+  // goals
+  const reached = P.goals.filter(g => g.done != null).length;
+  out.push(el('h4', { text: `Goals · ${reached} of ${P.goals.length}` }), el('ul', { class: 'list' }, ...P.goals.map(g => el('li', { class: 'goal' + (g.done != null ? ' done' : '') }, el('b', { text: g.done != null ? '✓' : '○' }), el('span', {}, g.label, g.done != null ? el('small', { text: ` · day ${g.done}` }) : null)))));
+  const nm = el('input', { class: 'txt', type: 'text', maxLength: 24, value: P.name === 'You' ? '' : P.name, placeholder: 'Your name' });
+  out.push(row('Your name', 'How the Times writes about you', [nm], 'Save', v => done(society.tycoon('rename', { name: v }))));
+  return out;
+}
+// What you can do with one property in Tycoon mode (shown in its panel).
+function tycoonActions(pl) {
+  const s = society.s, out = [], P = s.player, mine = pl.owner === 'player', biz = pl.business && s.businesses[pl.business];
+  const go = (action, args) => { const res = society.tycoon(action, { plot: pl.id, ...args }); toast(res.ok ? '✓ ' + res.message : res.message); syncPlots(); renderPlace(true); updateWallet(true); };
+  const btn = (label, fn, primary) => { const b = el('button', { text: label, class: primary ? 'primary' : '' }); b.onclick = fn; return b; };
+  const line = (label, sub, ...kids) => el('div', { class: 'act' }, el('label', {}, label, sub ? el('small', { text: sub }) : null), ...kids);
+  if (!P.active) { out.push(el('p', {}, 'Open ', el('button', { class: 'link', text: 'Town → Play', onclick: () => openTown('play') }), ' to move to Willowbrook first.')); return out; }
+  const pub = pl.zoning.includes('park') || pl.zoning.includes('civic'), home = Object.values(s.people).find(q => q.home === pl.id);
+  if (!mine) {
+    if (pl.forSale) out.push(line(`For sale at ${money(pl.forSale.price)}`, `You have ${money(society.cash('player'))}; the bank will lend ${money(society.playerCredit())} more`, btn('Buy it', () => go('buy'), true)));
+    else if (pub) out.push(el('p', { style: 'color:var(--muted)', text: 'Public land — not for sale.' }));
+    else if (home) out.push(el('p', { style: 'color:var(--muted)', text: `${home.name} lives here and won’t sell their home.` }));
+    else if (pl.project) out.push(el('p', { style: 'color:var(--muted)', text: 'Construction is under way; owners won’t sell in the middle of it.' }));
+    else { const amt = el('select', {}, ...offerSteps(society.valueOf(pl)).map(v => el('option', { value: v, text: money(v) }))); out.push(line(`Make ${society.nameOf(pl.owner)} an offer`, `Valued at ${money(society.valueOf(pl))}`, amt, btn('Offer', () => go('offer', { amount: +amt.value }), true))); }
+    return out;
+  }
+  const bld = pl.building && s.buildings[pl.building], standing = bld && bld.status === 'standing', hasBuilding = standing && !bld.land, h = P.homes[pl.id];
+  const myBiz = biz && biz.owner === 'player' && society.isOperating(biz), otherBiz = biz && biz.owner !== 'player' && society.isOperating(biz);
+  if (pl.project) out.push(el('p', { style: 'color:var(--muted)', text: 'Your builders are at work. Each stage is paid when it starts; if you run short, the bank lends the rest up to your limit.' }));
+  if (h && !pl.project) {
+    const fair = society.fairRent(pl), rents = [...new Set([.85, 1, 1.15, 1.3].map(f => Math.round(fair * f)).concat(h.rent))].sort((a, b) => a - b);
+    const sel = el('select', {}, ...rents.map(v => el('option', { value: v, text: `${money(v)} a day${v === fair ? ' (fair)' : ''}`, selected: v === h.rent })));
+    out.push(line(h.tenant ? `Rented to ${h.tenant.name}` : 'Empty — looking for tenants', h.tenant ? `Paying ${money(h.rent)} a day since day ${h.tenant.since}. Too high a rent and they’ll move out.` : 'A fair rent finds tenants in a day or two; a high one can take much longer.', sel, btn('Set rent', () => go('set-rent', { rent: +sel.value }))));
+    if (bld.condition < .9) out.push(line(`Condition ${Math.round(bld.condition * 100)}%`, 'Tenants leave run-down houses', btn(`Repair (${money(TYCOON.houseRepair)})`, () => go('repair'))));
+  }
+  if (otherBiz) out.push(el('p', { style: 'color:var(--muted)', text: `${biz.name} rents this property from you and pays about ${money(Math.round(society.valueOf(pl) * .0011))} a day.` }));
+  if (myBiz && !pl.project) {
+    const keep = CATEGORIES[biz.category].fixed * 8, cash = Math.round(society.cash(biz.id));
+    out.push(line(`You own ${biz.name}`, `It has ${money(cash)} in the till and keeps ${money(keep)} to run on. A manager runs it unless a resident takes the job.`, btn('Collect profits', () => go('collect'), true)));
+    const price = el('select', {}, ...[.8, .9, 1, 1.1, 1.2].map(v => el('option', { value: v, text: `Prices ${Math.round(v * 100)}%`, selected: Math.abs(v - biz.priceMul) < .03 })));
+    out.push(line('Prices', 'Lower prices win customers; higher ones earn more from each', price, btn('Set', () => go('set-price', { mult: +price.value }))));
+    if (bld && bld.condition < .6) out.push(line(`Building condition ${Math.round(bld.condition * 100)}%`, 'Worn buildings cost more to run', btn(`Repair (${money(Math.round(CATEGORIES[biz.category].renoCost * .5))})`, () => go('repair'))));
+  }
+  if (!pl.project && !myBiz && !otherBiz && !h?.tenant) {
+    if (pl.zoning.includes('residential') && !(standing && bld.kind === 'house'))
+      out.push(line(hasBuilding ? 'Convert into a rental house' : 'Build a rental house', `${money(hasBuilding ? 2600 : HOUSE.buildCost)} · about ${hasBuilding ? 3 : 9} days. Families pay rent and shop in town.`, btn(hasBuilding ? 'Convert' : 'Build house', () => go('build-house'), true)));
+    if (pl.zoning.includes('commercial')) {
+      const opts = Object.entries(CATEGORIES).map(([k, c]) => ({ k, c, f: society.playerForecast(k, pl.id), cost: hasBuilding ? c.renoCost : c.buildCost })).sort((a, b) => b.f - a.f);
+      const sel = el('select', {}, ...opts.map(o => el('option', { value: o.k, text: `${o.c.label} · ${money(o.cost)} · ~${money(o.f)}/day` })));
+      out.push(line(hasBuilding ? 'Open a business here' : 'Build a business', 'Forecast profit after paying a manager, at today’s demand. Town Hall must approve the permit.', sel, btn(hasBuilding ? 'Renovate' : 'Build', () => go('build-business', { category: sel.value }), true)));
+    }
+  }
+  if (myBiz && !pl.project) out.push(line('Close the business', 'Its cash comes back to you; staff lose their jobs', btn('Close', () => go('close'))));
+  if (hasBuilding && !pl.project) out.push(line('Demolish', `${myBiz ? 'Closes the business. ' : ''}${h?.tenant ? 'Your tenants will move out. ' : ''}Clears the lot for something new.`, btn('Demolish', () => go('demolish'))));
+  if (pl.forSale) out.push(line(`On the market at ${money(pl.forSale.price)}`, 'Buyers bid when it’s worth it to them', btn('Take off the market', () => go('unlist'))));
+  else if (!pl.project) { const v = society.valueOf(pl), sel = el('select', {}, ...[1, 1.1, 1.25, 1.5].map(f => el('option', { value: Math.round(v * f / 50) * 50, text: money(Math.round(v * f / 50) * 50) }))); out.push(line('Sell', `Valued at ${money(v)}${pl.purchasePrice ? ` · you paid ${money(pl.purchasePrice)}` : ''}`, sel, btn('List for sale', () => go('sell', { price: +sel.value })))); }
+  return out;
+}
+let lastWallet = null;
+function updateWallet(force) {
+  const P = society?.s?.player, pill = $('walletPill');
+  if (!P?.active || !started) { pill.hidden = true; return; }
+  pill.hidden = false;
+  const c = Math.round(society.cash('player'));
+  if (c !== lastWallet || force) { if (lastWallet != null && c > lastWallet) { pill.classList.remove('up'); void pill.offsetWidth; pill.classList.add('up'); } lastWallet = c; $('walletCash').textContent = money(c); }
+}
+$('walletPill').onclick = () => openTown('play');
+
 /* ================= Property panel ================= */
 function openPlace(pid, focus) {
   closeSheet(); closePanels();
@@ -1147,8 +1275,10 @@ let lastPlaceKey = '';
 function renderPlace(force) {
   if (!selectedPlot) return;
   const info = society.propertyInfo(selectedPlot); if (!info) return;
-  const key = selectedPlot + '|' + society.s.seq.ev + '|' + (info.project ? info.project.percent + info.project.status : '') + '|' + Math.floor(simNow() / 60);
-  if (!force && key === lastPlaceKey) return; lastPlaceKey = key;
+  const key = selectedPlot + '|' + society.s.seq.ev + '|' + (info.project ? info.project.percent + info.project.status : '') + '|' + Math.floor(simNow() / 60) + '|' + society.s.town.mode + '|' + Math.round(society.cash('player'));
+  if (!force && key === lastPlaceKey) return;
+  if (!force && isEditing($('placeBody'))) return;
+  lastPlaceKey = key;
   $('pName').textContent = info.name; $('pSub').textContent = `${info.address} · plot ${info.id} · ${info.zoning.join(' / ')}`;
   const b = info.business, pr = info.project, out = [];
   const pl = society.s.plots[selectedPlot];
@@ -1172,7 +1302,7 @@ function renderPlace(force) {
       el('dt', { text: 'Last 7 days' }), el('dd', { text: `${b.customers7} customers · ${money(b.revenue7)} sales · ${money(b.profit7)} profit` }),
       el('dt', { text: 'Cash' }), el('dd', { text: money(b.cash) + (b.debt ? ' · debt ' + money(b.debt) : '') }),
       el('dt', { text: 'Reputation' }), el('dd', { text: b.reputation + '% · prices ' + b.price + '%' }),
-      el('dt', { text: 'Staff' }), el('dd', { text: b.employees.length ? b.employees.join(', ') : 'Owner only' + (b.hiring ? ' · hiring' : '') }),
+      el('dt', { text: 'Staff' }), el('dd', { text: (b.employees.length ? b.employees.join(', ') : b.ownerId === 'player' ? 'Your manager' : 'Owner only') + (b.hiring ? ' · hiring' : '') }),
       el('dt', { text: 'Hours' }), el('dd', { text: b.hours + (b.closed ? ` · closed day ${b.closed}` : ` · open since day ${b.opened}`) })));
     if (hist.length > 1) out.push(el('div', { class: 'chart' }, el('small', { text: 'Daily profit' }), spark(hist, '#f2c46d', true)));
   }
@@ -1182,6 +1312,7 @@ function renderPlace(force) {
   if (mode === 'influence') { act('Support plans', () => society.influence('support-proposal', { plot: pl.id })); }
   if (mode === 'sandbox' && pl.zoning.includes('commercial')) { act('Demolish', () => society.sandbox('demolish', { plot: pl.id })); if (!pl.forSale) act('List for sale', () => society.sandbox('list', { plot: pl.id })); }
   if (acts.length) out.push(el('h4', { text: MODE_INFO[mode][0] + ' actions' }), el('div', { class: 'act' }, ...acts));
+  if (mode === 'tycoon') { const t = tycoonActions(pl); if (t.length) out.push(el('h4', { text: pl.owner === 'player' ? 'Your property' : 'Tycoon' }), ...t); }
   out.push(el('h4', { text: 'History' }), el('ul', { class: 'list' }, ...info.timeline.slice().reverse().slice(0, 40).map(t => { const ev = t.ev && society.s.events.find(e => e.id === t.ev); return el('li', {}, el('small', { text: 'Day ' + t.day + ' · ' }), ev ? linkify(t.text, ev.who, ev.plot) : t.text); })));
   if (info.owners.length > 1) out.push(el('h4', { text: 'Owners' }), el('ul', { class: 'list' }, ...info.owners.map(o => el('li', {}, society.s.people[o.owner] ? personLink(o.owner) : o.name, el('small', { text: ` · from day ${o.from}${o.to ? ' to ' + o.to : ''}${o.price ? ' · ' + money(o.price) : ''}` })))));
   const body = $('placeBody'), st = force ? 0 : body.scrollTop; body.replaceChildren(...out); body.scrollTop = st;
@@ -1409,7 +1540,7 @@ function frame(t) {
   const c = 'Day ' + day + ' · ' + fmtTime(minutes); if (c !== lastClock) { $('clock').textContent = c; lastClock = c; }
   updateResidents(delta, t / 1000);
   ring.visible = !!selected && selected.inside < 0; if (selected) { ring.position.set(selected.g.position.x, selected.g.position.y + .17, selected.g.position.z); ring.material.opacity = .65 + Math.sin(t / 250) * .25; }
-  if ((sheetTick += delta) > .4) { sheetTick = 0; if (selected) updateSheet(false); if (townOpen) renderTown(false); if (selectedPlot) renderPlace(false); }
+  if ((sheetTick += delta) > .4) { sheetTick = 0; if (selected) updateSheet(false); if (townOpen) renderTown(false); if (selectedPlot) renderPlace(false); updateWallet(false); }
   updatePlotChip(); updateSpeech();
   if (settings.aiEnabled) mind.pump();
   if (started && settings.autosave && (autosaveTick += delta) > 120) { autosaveTick = 0; save(true); }
