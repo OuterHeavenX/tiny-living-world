@@ -120,3 +120,15 @@ test('tycoon: 20 towns of random play keep every invariant', () => {
     }
   }
 });
+
+test('tycoon: the portfolio still shows while a rental house is being demolished', () => {
+  for (const how of ['tycoon', 'sandbox']) {
+    const S = fresh(); S.playerStart(); S.tycoon('buy', { plot: 'P011' }); S.tycoon('build-house', { plot: 'P011' });
+    run(S, 20); assert.ok(S.s.player.homes.P011, 'the house is rented out');
+    if (how === 'tycoon') assert.ok(S.tycoon('demolish', { plot: 'P011' }).ok);
+    else { S.setMode('sandbox'); S.sandbox('demolish', { plot: 'P011' }); S.setMode('tycoon'); }
+    const p = S.playerSummary().props.find(x => x.id === 'P011'); // used to throw before the next daily update
+    assert.equal(p.kind, 'demolition', how); assert.equal(p.house, null, how);
+    run(S, 1); assert.equal(S.s.player.homes.P011, undefined, `${how}: the old home entry is cleared`);
+  }
+});

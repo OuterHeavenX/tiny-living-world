@@ -750,7 +750,7 @@ const TycoonMixin = {
       const b = this.standing(pl), biz = pl.business && s.businesses[pl.business], pr = pl.project && s.projects[pl.project], h = P.homes[pl.id];
       return { id: pl.id, name: this.plotName(pl.id), address: pl.address, value: Math.round(this.valueOf(pl)), paid: Math.round(pl.purchasePrice), forSale: pl.forSale?.price || null,
         kind: pr ? pr.type : biz && this.isOperating(biz) ? 'business' : this.isHouse(pl) ? 'house' : b && !b.land ? 'building' : 'land',
-        house: h ? { rent: h.rent, fair: this.fairRent(pl), tenant: h.tenant?.name || null, condition: Math.round(b.condition * 100) } : null,
+        house: h && b ? { rent: h.rent, fair: this.fairRent(pl), tenant: h.tenant?.name || null, condition: Math.round(b.condition * 100) } : null,
         business: biz && this.isOperating(biz) ? { id: biz.id, name: biz.name, mine: biz.owner === 'player', status: biz.status, profit7: Math.round(biz.hist.slice(-7).reduce((a, d) => a + d.profit, 0)), cash: Math.round(this.cash(biz.id)) } : null,
         project: pr ? { title: pr.title, status: pr.status, blocker: pr.blocker } : null,
         residential: pl.zoning.includes('residential') };
