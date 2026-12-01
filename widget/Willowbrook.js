@@ -1871,10 +1871,14 @@ function advanceTown(S, minutes) {
 
 function catchUp(town) {
   const pace = PACES[town.meta.pace] || PACES.real;
-  const now = Date.now();
-  const mins = Math.min(MAX_CATCHUP, Math.max(0, (now - (town.meta.lastReal || now)) / 60000 * pace.perMin));
-  if (mins >= 1) advanceTown(town.S, Math.floor(mins));
-  town.meta.lastReal = now;
+  const now = Date.now(), last = town.meta.lastReal || now;
+  const owed = Math.max(0, (now - last) / 60000 * pace.perMin);
+  const whole = Math.floor(Math.min(MAX_CATCHUP, owed));
+  if (whole >= 1) advanceTown(town.S, whole);
+  // Only mark the whole minutes as spent, so the leftover fraction carries into the next refresh
+  // and the town clock never drifts behind. Time past the catch-up cap, or a phone clock that
+  // went backwards, starts the count fresh from now.
+  town.meta.lastReal = (owed > MAX_CATCHUP || now < last) ? now : last + whole / pace.perMin * 60000;
 }
 
 // Nudges the town clock forward (never back) so its time of day matches the phone's.
@@ -2585,7 +2589,7 @@ async function openApp(town, params) {
       const i = await a.presentSheet(); if (i < 0) return;
       const p = await pickPerson(S, 'Encourage who to buy it?'); if (p) { await influence(town, 'encourage-investment', { person: p.id, plot: forSale[i].id }); render(); }
     } });
-    if (S.s.town.proposals.some(q => q.status === 'pending')) add('🏛 Support the proposal at Town Hall', null, { onSelect: async () => { await influence(town, 'support-proposal', {}); render(); } });
+    if (S.s.town.proposals.some(q => q.status === 'pending')) add('🏛 Support the proposal at Town Hall', null, { onSelect: async () => { await influence(town, 'support-proposal', { plot: 'P009' }); render(); } });
 
     add('RECENTLY', null, { header: true });
     const quiet = /^(project\.phase|social\.date$|town\.|player\.|sandbox\.)/;
