@@ -538,7 +538,8 @@ await test('saves: unreadable data is backed up (not silently lost) and bad valu
 await test('a full day: schedules move every resident around town and memories survive a reload', async () => {
   const p = await open(); await startNew(p); await p.tap('#pause');
   const visited = await p.evaluate(() => { const seen = __tlw.residents().map(() => new Set()); for (let k = 0; k < 24 * 4; k++) { __tlw.debug.run(15, false); __tlw.residents().forEach((r, i) => { if (r.site >= 0) seen[i].add(r.site); }); } return seen.map(s => s.size); });
-  ok(visited.every(n => n >= 2), 'each resident should visit at least two places in a day: ' + visited.join(','));
+  // since v0.6 choices are weighted and some residents spend a quiet day near home, so most (not all) get around
+  ok(visited.filter(n => n >= 2).length >= 6 && visited.every(n => n >= 1), 'most residents should visit at least two places in a day: ' + visited.join(','));
   const before = await tlw(p, '__tlw.residents()'), st = await tlw(p, '__tlw.state');
   ok(before.some(r => r.memories.length) && st.day === 2, 'social memories formed over the day');
   await p.tap('#save'); await p.reload(); await p.waitForFunction(() => window.__tlw);
