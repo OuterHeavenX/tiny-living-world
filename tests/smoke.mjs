@@ -7,6 +7,7 @@ import path from 'path';
 import fs from 'fs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/';
 const THREE_DIR = process.env.THREE_DIR || path.join(ROOT, 'node_modules/three/build');
 const ORIGIN = 'http://tlw.test/';
@@ -87,17 +88,17 @@ async function test(name, fn) {
 }
 
 // ======================================================================
-await test('boots without errors; welcome screen shows v0.6.0; no save -> Continue disabled', async () => {
+await test(`boots without errors; welcome screen shows v${VERSION}; no save -> Continue disabled`, async () => {
   const p = await open();
   ok(await p.isVisible('#welcome'), 'welcome screen should be visible');
-  ok((await p.textContent('#verWelcome')).trim() === 'v0.6.0', 'welcome version text');
+  ok((await p.textContent('#verWelcome')).trim() === 'v' + VERSION, 'welcome version text');
   ok(await p.isDisabled('#btnContinue'), 'Continue disabled without save');
   ok(await p.isEnabled('#btnNew'), 'New Game enabled');
   const m0 = await tlw(p, '__tlw.state.minutes'); await p.waitForTimeout(800);
   ok(await tlw(p, '__tlw.state.minutes') === m0, 'simulation should not run on the title screen');
   await p.tap('#btnSettings');
   ok(await p.isVisible('#settings'), 'settings opens from title');
-  ok((await p.textContent('#verSettings')).includes('v0.6.0'), 'settings shows version');
+  ok((await p.textContent('#verSettings')).includes('v' + VERSION), 'settings shows version');
   await p.tap('#setClose');
   ok(p.errors.length === 0, 'console errors: ' + p.errors.join(' | '));
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, 'title-portrait.png') });
@@ -348,7 +349,7 @@ await test('autosaves when the app is backgrounded (only after play has started)
   const hide = () => p.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
   await hide(); ok(await p.evaluate(() => !localStorage.getItem('tlw-save')), 'no save created from the title screen');
   await startNew(p); await p.waitForTimeout(500); await hide();
-  const s = await p.evaluate(() => JSON.parse(localStorage.getItem('tlw-save'))); ok(s && s.day === 1 && s.version === '0.6.0' && s.saveFormat === 5 && s.society, 'autosave written');
+  const s = await p.evaluate(() => JSON.parse(localStorage.getItem('tlw-save'))); ok(s && s.day === 1 && s.version === VERSION && s.saveFormat === 5 && s.society, 'autosave written');
   ok(!s.events[0].includes('Town saved'), 'quiet autosave does not spam the feed');
   await p.context().close();
 });
@@ -537,7 +538,8 @@ await test('saves: unreadable data is backed up (not silently lost) and bad valu
 await test('a full day: schedules move every resident around town and memories survive a reload', async () => {
   const p = await open(); await startNew(p); await p.tap('#pause');
   const visited = await p.evaluate(() => { const seen = __tlw.residents().map(() => new Set()); for (let k = 0; k < 24 * 4; k++) { __tlw.debug.run(15, false); __tlw.residents().forEach((r, i) => { if (r.site >= 0) seen[i].add(r.site); }); } return seen.map(s => s.size); });
-  ok(visited.every(n => n >= 2), 'each resident should visit at least two places in a day: ' + visited.join(','));
+  // since v0.6 choices are weighted and some residents spend a quiet day near home, so most (not all) get around
+  ok(visited.filter(n => n >= 2).length >= 6 && visited.every(n => n >= 1), 'most residents should visit at least two places in a day: ' + visited.join(','));
   const before = await tlw(p, '__tlw.residents()'), st = await tlw(p, '__tlw.state');
   ok(before.some(r => r.memories.length) && st.day === 2, 'social memories formed over the day');
   await p.tap('#save'); await p.reload(); await p.waitForFunction(() => window.__tlw);
@@ -672,6 +674,30 @@ await test('play modes: observer, influence (limited, residents may refuse) and 
   await p.click('#townBody .modes button:nth-child(3)'); await p.waitForTimeout(200);
   const money = p.locator('#townBody .act', { hasText: 'Adjust money' }); await money.locator('select').first().selectOption('R8'); await money.locator('button').click();
   ok(await p.evaluate(() => { const S = __tlw.debug.society(); return S.s.events.some(e => e.type === 'sandbox.money') && S.checkInvariants().length === 0; }), 'sandbox change recorded and money stays accounted for');
+  ok(p.errors.length === 0, 'console errors: ' + p.errors.join(' | '));
+  await p.context().close();
+});
+
+await test('tycoon: move in, buy the orchard, build a house, tenants pay rent', async () => {
+  const p = await open(devices['iPhone 13'], { shadows: true }); await startNew(p); await p.tap('#pause');
+  await p.tap('#townBtn'); await p.tap('#townTabs [data-tab=play]'); await p.waitForTimeout(200);
+  await p.click('#townBody .modes button:nth-child(4)'); await p.waitForTimeout(200);
+  ok(await tlw(p, '__tlw.state.mode') === 'tycoon', 'tycoon mode');
+  await p.fill('.tycoon-intro input', 'Jimmy'); await p.click('.tycoon-intro button.primary'); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => __tlw.debug.society().cash('player')) === 10000, 'moved in with savings');
+  await p.locator('#townBody li.place', { hasText: 'Old Orchard' }).locator('button').click(); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => __tlw.debug.society().s.plots.P011.owner) === 'player', 'bought the orchard');
+  await p.click('#townBody li.place.mine'); await p.waitForTimeout(300);
+  await p.locator('#placeBody button', { hasText: 'Build house' }).click(); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => !!__tlw.debug.society().s.plots.P011.project), 'construction started from the property panel');
+  await p.evaluate(() => __tlw.debug.advanceDays(16)); await p.waitForTimeout(400);
+  const st = await p.evaluate(() => { const S = __tlw.debug.society(); return { house: S.isHouse(S.s.plots.P011), tenant: !!S.s.player.homes.P011?.tenant, rent: S.s.player.stats.rent, key: __tlw.debug.plotKeys().P011, bad: S.checkInvariants() }; });
+  ok(st.house && /house/.test(st.key), 'the new house stands on the map: ' + st.key);
+  ok(st.tenant && st.rent > 0, 'a family rents it');
+  ok(st.bad.length === 0, 'invariants: ' + st.bad.join('; '));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+  ok(!(await p.$eval('#walletPill', e => e.hidden)) && (await p.textContent('#walletCash')).startsWith('$'), 'wallet pill shows your cash');
+  if (SHOTS) { await p.evaluate(() => __tlw.debug.focusPlot ? __tlw.debug.focusPlot('P011') : null); await p.screenshot({ path: path.join(SHOTS, 'tycoon-house.png') }); }
   ok(p.errors.length === 0, 'console errors: ' + p.errors.join(' | '));
   await p.context().close();
 });

@@ -15,7 +15,7 @@ The game is plain static files — no build step. Everything is referenced with 
 
 You can alternatively connect this repository to Cloudflare Pages or Workers Static Assets (output directory: repository root, no build command).
 
-Current version: **v0.6.0 — Living Minds** (shown on the title screen and in Settings).
+Current version: **v0.7.0 — Tycoon** (shown on the title screen and in Settings).
 
 ## Home Screen widget (iPhone/iPad, Scriptable)
 `widget/Willowbrook.js` runs the **real Willowbrook simulation** in a Home Screen widget using the free [Scriptable](https://scriptable.app) app. No server, no internet.
@@ -41,7 +41,20 @@ Current version: **v0.6.0 — Living Minds** (shown on the title screen and in S
 ## Play modes
 - **Observer** (default) — the town runs itself.
 - **Influence** — three influence points that recover one per day: encourage a resident's goal, introduce two residents, sponsor a festival, encourage an investment in a property for sale, support a proposal or permit, help a job application. Residents decide for themselves and can refuse; actions have cooldowns.
+- **Tycoon** — move to Willowbrook yourself and play the property game (see below).
 - **Sandbox** — build a business on a plot (or convert a building), demolish, change owners, list for sale, give or take money, change a business's demand, trigger a festival or market. Sandbox money comes from a separate tracked account and every action is recorded as a sandbox action in the town's history.
+
+## Tycoon mode (v0.7)
+Town → Play → **Tycoon**, type your name and move in with **$10,000** of savings. The 💰 pill under the controls shows your cash; tap it for your portfolio.
+- **Buy land.** Anything on the market can be bought outright (the bank covers what your cash doesn’t, up to your credit limit). Anything else can get an **offer**: owners who are doing well want far more than the valuation, struggling owners may take less, Town Hall sells its land for a little over value, and nobody sells the home they live in. A refused offer tells you roughly what they’d accept.
+- **Build.** On plots zoned for homes, build a **rental house** ($7,000, about 9 days) or convert an empty building into one. On shop plots, build or renovate into any kind of **business**; the panel shows a profit forecast for each. Stages are paid as they start, and Town Hall still votes on every permit.
+- **Earn.** Families move into your houses and pay rent every day; a fair rent fills a house in a day or two, a greedy one sits empty or drives tenants out, and run-down houses lose them. Your businesses are run by a part-time manager (or a resident you hire), send you a daily owner’s draw, and you can **collect profits** or change prices any time. Shops on land you own pay you rent.
+- **Grow the town.** Every tenant family shops in Willowbrook, so the town’s businesses get more customers and land prices rise.
+- **Bank.** Borrow up to $12,000 plus 40% of what you own; loans are repaid daily over 240 days with a little interest. Pay them off early whenever you like.
+- **Sell.** List any of your properties at your price. Residents and outside buyers bid when it’s worth it to them.
+- **Goals:** first property, first building, first tenants, your own business, net worth $20,000 and $40,000, three properties, $150 in a day, and owning every plot that can be built on.
+
+Everything you do goes through the same simulation as everyone else: every dollar moves between two accounts, residents bid against you, and the Times reports your deals. A town where nobody plays runs exactly as it did before.
 
 ## Settings
 Stored separately from the town save (`tlw-settings` in localStorage): graphics quality (Auto/High/Medium/Low), camera sensitivity, shadows, autosave (every 2 minutes and when the app is backgrounded), **offline progress** (off by default; while you're away the town lives on at 1× speed — one real second is one game minute — capped at three game days, with a summary when you return), and gesture hints. Settings also has *Export save file*, *Import save file* and *Delete saved town*.
@@ -112,7 +125,7 @@ Static scenery is baked into a few merged, vertex-coloured, flat-shaded meshes (
 - Interiors aren't modelled (residents disappear indoors). Residents don't avoid each other on the sidewalk. Only the five commercial/open plots can be redeveloped; homes are never demolished.
 - The economy is tuned for drama, not realism; outcomes vary from town to town (each New Game uses a new seed).
 - Automated tests run in desktop Chromium (software WebGL) emulating iPhone screens and touch; they are not a substitute for testing on a real iPhone/Safari, which has not been done for this release.
-- See [CHANGELOG.md](CHANGELOG.md) for everything in v0.6.0.
+- See [CHANGELOG.md](CHANGELOG.md) for everything in v0.7.0.
 
 ## Development checks
 No build step is needed to play. For automated checks (Playwright + headless Chromium, emulating iPhone screens with real touch input):
