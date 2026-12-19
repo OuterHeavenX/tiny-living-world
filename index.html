@@ -345,6 +345,7 @@ body.panel-open #dock,body.panel-open #ticker{opacity:0;pointer-events:none;tran
       <button id="setSave" class="ingame-only">Save town now</button>
       <button id="setTitleBtn" class="ghost ingame-only">Return to title screen</button>
       <button id="setExport" class="ghost">Export save file</button>
+      <button id="setBackup" class="ghost" hidden>Download previous save</button>
       <button id="setImport" class="ghost">Import save file</button>
       <input id="importFile" type="file" accept="application/json,.json" hidden>
       <button id="setDelete" class="danger">Delete saved town</button>
@@ -715,6 +716,7 @@ function save(quiet = false) {
     const prev = localStorage.getItem(SAVE_KEY); if (prev) localStorage.setItem(SAVE_BACKUP_KEY, prev); // one-slot backup
     localStorage.setItem(SAVE_KEY, json);
     if (localStorage.getItem(SAVE_KEY) !== json) throw new Error('verify'); // read back: never report a save that didn't stick
+    $('setBackup').hidden = !prev;
   } catch { toast('Couldn’t save — browser storage is unavailable or full'); return false; }
   saveProblem = null;
   if (!quiet) { log('Town saved to this browser.'); toast('Town saved ✓'); }
@@ -1416,6 +1418,7 @@ function openSettings() {
   $('optSens').value = settings.sensitivity; $('optShadows').checked = settings.shadows; $('optAutosave').checked = settings.autosave; $('optHints').checked = settings.hints; $('optOffline').checked = settings.offline;
   $('optAI').checked = settings.aiEnabled; $('optAIEndpoint').value = settings.aiEndpoint || defaultAIEndpoint(); $('optAIModel').value = settings.aiModel; syncAIRows();
   $('setDelete').disabled = !readJSON(SAVE_KEY);
+  $('setBackup').hidden = !readJSON(SAVE_BACKUP_KEY);
   $('settings').hidden = false; $('setClose').focus({ preventScroll: true });
 }
 function closeSettings() { settingsOpen = false; $('settings').hidden = true; if (!started) refreshTitle(); }
@@ -1453,9 +1456,17 @@ const mind = createMind({
 $('setExport').onclick = () => {
   const json = sessionStarted ? JSON.stringify(savePayload()) : localStorage.getItem(SAVE_KEY);
   if (!json) { toast('No town to export yet'); return; }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = `willowbrook-day-${sessionStarted ? day : (JSON.parse(json).day ?? 1)}.json`;
-  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Save file exported');
+  downloadTown(json, 'willowbrook-day-' + (sessionStarted ? day : (JSON.parse(json).day ?? 1)));
 };
+$('setBackup').onclick = () => {
+  const backup = readJSON(SAVE_BACKUP_KEY);
+  if (!backup) { toast('No previous save available'); return; }
+  downloadTown(JSON.stringify(backup), 'willowbrook-backup-day-' + (backup.day ?? 1));
+};
+function downloadTown(json, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' })); a.download = name + '.json';
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast('Save file exported');
+}
 $('setImport').onclick = () => $('importFile').click();
 $('importFile').onchange = async e => {
   const f = e.target.files?.[0]; e.target.value = ''; if (!f) return;

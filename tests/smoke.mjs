@@ -731,6 +731,13 @@ await test('v0.5 saves keep the whole society; export and import; optional offli
   const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#setExport')]);
   const file = await dl.path(); const exported = JSON.parse(fs.readFileSync(file, 'utf8'));
   ok(exported.saveFormat === 5 && exported.society.format === 5, 'exported a v0.5 save file');
+  const original = await p.evaluate(() => localStorage.getItem('tlw-save'));
+  await p.evaluate(json => localStorage.setItem('tlw-save-prev', json), JSON.stringify({ ...exported, day: 2 }));
+  await p.reload(); await p.waitForFunction(() => window.__tlw);
+  await p.tap('#btnSettings');
+  const [backup] = await Promise.all([p.waitForEvent('download'), p.click('#setBackup')]);
+  ok(JSON.parse(fs.readFileSync(await backup.path(), 'utf8')).day === 2, 'downloaded the previous save');
+  ok(await p.evaluate(() => localStorage.getItem('tlw-save')) === original, 'backup download leaves current save intact');
   await p.evaluate(() => localStorage.removeItem('tlw-save'));
   p.once('dialog', d => d.accept());
   await p.setInputFiles('#importFile', file); await p.waitForTimeout(600);

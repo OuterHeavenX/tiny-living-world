@@ -44,6 +44,6 @@ const header = `// Variables used by Scriptable.
 `;
 const sim = `const __sim = {};\n${MODULES.map(wrap).join('\n')}`;
 const app = readFileSync(join(root, 'widget/app.js'), 'utf8').replace('__GAME_VERSION__', pkg.version);
-const out = `${header}\n// ===== Simulation (from src/sim) =====\n${sim}\n// ===== Widget (from widget/app.js) =====\n${app}`;
+const out = `${header}\n// ===== Simulation (from src/sim) =====\n${sim}\n// ===== Widget (from widget/app.js) =====\n${app}`.replace(/\r\n/g, "\n");
 writeFileSync(join(root, 'widget/Willowbrook.js'), out);
 console.log(`widget/Willowbrook.js written (${(out.length / 1024).toFixed(0)} KB)`);
