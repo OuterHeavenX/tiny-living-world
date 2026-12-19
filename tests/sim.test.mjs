@@ -375,3 +375,26 @@ test('AI minds: a buyer who passes doesn’t bid; with the mind off the town run
   const A = Society.create(46), B = Society.create(46); B.setMindEnabled(true); B.setMindEnabled(false);
   run(A, 10); run(B, 10); assert.equal(JSON.stringify(A.s.people), JSON.stringify(B.s.people));
 });
+
+test('Live households preserve accounts, age on birthdays and keep relatives out of dating', () => {
+  const S = Society.create(114), before = totalMoney(S.s);
+  S.s.life = { enabled:true, profiles:{} };
+  const parent = S.moveIn({name:'River',home:'P001',trait:'creativity'});
+  assert.equal(parent.traits.creativity,.95);
+  assert.equal(S.moveIn({name:'River',home:'P001'}),null);
+  const record = {name:'Sky',parents:[parent.id],born:S.day-17*56};
+  assert.ok(S.fundChild(parent,record));
+  assert.equal(S.welcomeChild(parent,record),null);
+  record.born-=56;
+  const child=S.welcomeChild(parent,record);
+  assert.equal(S.cash(child.id),87);
+  assert.equal(S.cash(record.fund),0);
+  assert.equal(S.welcomeChild(parent,record),null);
+  assert.equal(totalMoney(S.s),before);
+  S.startDating(parent,child,'P006');
+  assert.equal(parent.partner,null);
+  const copy = Society.fromJSON(JSON.parse(JSON.stringify(S.toJSON())));
+  run(copy,56,true);
+  assert.equal(copy.person(child.id).age,19);
+  assert.deepEqual(copy.person(child.id).parents,[parent.id]);
+});

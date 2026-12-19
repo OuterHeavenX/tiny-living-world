@@ -19,7 +19,7 @@ const results = [];
 function ok(cond, msg) { if (!cond) throw new Error(msg); }
 const near = (a, b, eps) => Math.abs(a - b) <= eps;
 
-const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ channel: process.env.TLW_BROWSER, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
 // Functional tests run with shadows off (a supported Settings option) so software GL stays fast;
 // scene/performance/visual tests pass { shadows: true } to exercise the default look.
@@ -38,7 +38,7 @@ async function open(device = devices['iPhone 13'], { storage = null, css = null,
     if (base && !pn.startsWith(base)) { page.missing.push(pn); return r.fulfill({ status: 404, body: 'not found' }); }
     pn = pn.slice(base.length) || '/'; const file = path.join(ROOT, pn.endsWith('/') ? pn + 'index.html' : pn);
     if (!fs.existsSync(file)) { page.missing.push(pn); return r.fulfill({ status: 404, body: 'not found' }); }
-    r.fulfill({ path: file, contentType: file.endsWith('.js') ? 'text/javascript' : 'text/html' });
+    r.fulfill({ path: file, contentType: file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
   });
   if (storage) await page.addInitScript(s => { if (!sessionStorage.getItem('seeded')) { for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); sessionStorage.setItem('seeded', '1'); } }, storage);
   if (css) await page.addInitScript(c => document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = c; document.head.append(st); }), css);
@@ -793,6 +793,64 @@ await test('AI residents: a local model picks plans and decisions; answers show 
   ok(n.inv.length === 0 && n.fb > 0, 'unanswered questions fall back to the rules: ' + JSON.stringify(n));
   ok(p.errors.filter(e => !/ERR_FAILED|net::/.test(e)).length === 0, 'console errors: ' + p.errors.join(' | '));
   await p.context().close();
+});
+
+await test('Live mode controls, queues, home, social visits and save restoration', async () => {
+  const p = await open(devices['iPhone 13'], {quality:'medium'});
+  p.setDefaultTimeout(5500);
+  const tap = name => p.getByRole('button',{name,exact:true}).filter({visible:true}).first().tap();
+  const run = n => p.evaluate(n => __tlw.debug.run(n), n);
+  const state = () => p.evaluate(() => __tlw.debug.society().s.life);
+  await startNew(p); await p.tap('#pause'); await p.tap('#liveBtn');
+  ok(await p.locator('#liveNeeds div').count()===6,'six needs');
+  await tap('Home'); await tap('Build'); await p.waitForTimeout(500);
+  if (SHOTS) await p.screenshot({path:path.join(SHOTS,'build.png')});
+  await tap('Use items'); await tap('Shower');
+  if (!await p.getByRole('button',{name:'Cook',exact:true}).isVisible()) await tap('Home');
+  await tap('Cook'); await tap('Cook ×');
+  ok((await state()).queue.length===1,'cancel queued item');
+  await run(150);
+  ok((await state()).profiles.R1.hygiene>90,'shower restores hygiene');
+  await tap('Social'); await tap('Emma'); await tap('Chat');
+  await run(230);
+  ok(!(await state()).queue.length,'chat completed');
+  await tap('Life'); await tap('Appearance'); await tap('Change top');
+  await tap('Home'); await tap('Cook'); await p.tap('#save');
+  await p.reload(); await p.waitForFunction(()=>window.__tlw); await p.tap('#btnContinue');
+  ok((await state()).queue[0]?.kind==='Cook','save restores action');
+  await run(200);
+  await tap('Oliver'); await p.locator('#liveMenu button').nth(1).tap();
+  ok((await state()).actor==='R2','switch residents');
+  await tap('Manual'); await p.tap('#liveBtn');
+  ok(!(await state()).enabled,'exit');
+  ok(!p.errors.length,p.errors.join(' | '));
+  ok(!(await p.evaluate(()=>__tlw.debug.society().checkInvariants())).length,'town invariants');
+});
+
+
+
+await test('Live mode new household member, build purchase and reload', async () => {
+  const p = await open(devices['iPhone 13']);
+  p.setDefaultTimeout(6500);
+  const tap = name => p.locator('#livePanel').getByRole('button',{name,exact:true}).tap();
+  await startNew(p); await p.tap('#pause'); await p.tap('#liveBtn');
+  await tap('Oliver'); await tap('Create resident');
+  await p.fill('#liveMenu input','River'); await tap('Move in');
+  await tap('Change style'); await tap('Home'); await tap('Build');
+  await tap('Floor 1 ⇅'); await tap('Plant $20');
+  await p.waitForTimeout(400);
+  await p.touchscreen.tap(195,215);
+  const snapshot = () => p.evaluate(() => {
+    const S=__tlw.debug.society(), r=S.person('R9');
+    return {name:r.name,cash:S.cash(r.id),tiles:Object.values(S.s.life.rooms[r.home][1].tiles),issues:S.checkInvariants()};
+  });
+  const built = await snapshot();
+  ok(built.cash===280 && built.tiles.includes('Plant'),JSON.stringify(built));
+  await p.tap('#save'); await p.reload(); await p.waitForFunction(()=>window.__tlw);
+  await p.tap('#btnContinue');
+  ok(JSON.stringify(await snapshot())===JSON.stringify(built),'resident and room saved');
+  await p.evaluate(()=>__tlw.debug.advanceDays(60));
+  ok(!(await snapshot()).issues.length && !p.errors.length,p.errors.join(' | '));
 });
 
 await browser.close();

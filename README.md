@@ -1,6 +1,6 @@
 # Tiny Living World — Willowbrook
 
-A **mobile-friendly, 3D low-poly life simulator** built with Three.js. Eight autonomous residents of Willowbrook have jobs, money, personalities, relationships and ambitions. Businesses earn and lose money, struggle, recover or close; property is bought and sold; buildings are demolished and new ones rise phase by phase; and *The Willowbrook Times* reports what really happened — all without the player doing anything.
+A **mobile-friendly, 3D low-poly life simulator** built with Three.js. Eight founding residents of Willowbrook have jobs, money, personalities, relationships and ambitions. Businesses earn and lose money, struggle, recover or close; property is bought and sold; buildings are demolished and new ones rise phase by phase; and *The Willowbrook Times* reports what really happened — all without the player doing anything.
 
 Willowbrook is a cozy floating diorama: hand-shaped procedural buildings, gardens, a park with a fountain, a duck pond, an orchard and a community garden, with a full day/night cycle (glowing windows, streetlamp light pools, fireflies) and gentle ambient motion (swaying trees and flowers, fountain spray, bakery chimney smoke, butterflies, ducks, a waving flag, and a town-hall clock that tells game time).
 
@@ -15,7 +15,25 @@ The game is plain static files — no build step. Everything is referenced with 
 
 You can alternatively connect this repository to Cloudflare Pages or Workers Static Assets (output directory: repository root, no build command).
 
-Current version: **v0.7.0 — Tycoon** (shown on the title screen and in Settings).
+Current version: **v0.8.0 — Live Mode** (shown on the title screen and in Settings).
+
+## Live Mode
+
+Start a town or continue an existing save, then choose **Live** in the bottom bar. Tap the resident's name to switch households or **Create resident**. Pick an outfit, address, strongest trait, ambition, and an available job. Customize colors, height and hairstyle under **Life → Appearance**.
+
+- Tap open ground to walk, a place to visit, or another resident to meet in the park. The circle button follows the active resident. Switch **Manual** to **Auto** for autonomous decisions between activities.
+- Queue up to six actions. Tap an action marked × to cancel it. Use 3× or 10× to speed up walking, shifts and sleep. Switching residents or exiting Live clears the queue and returns control to the simulation.
+- Choose **Home** for a cutaway of the household. Tap the bed, shower, toilet, stove, sofa, plant or easel to use it. Cooking costs $6. **Town view** returns to the map. Choose **Step outside** to bring the resident outdoors.
+- Choose **Home → Build** to place furniture or wall sections. Select a product, then an empty tile. **Move** takes a source and destination. **Rotate** turns an item a quarter turn. **Sell** refunds half the catalog price. Each floor can expand by one row. **New palette** changes wall and floor colors together.
+- Open **Social** to meet a resident. Friendship and affection matter for dates and proposals. **Life → Family** shows parents, children and pets. A teen starts at 17. Parents can deposit $50 at a time in a child's trust. At 18 a child can move in as a playable adult, inheriting the trust plus 15% of each parent's available cash.
+- Check **Life** for job openings, shifts, and skills. Three completed activities raise the corresponding skill by one level. A season lasts 14 days. Look for the festival action on the last day of each season.
+
+Live control can run alongside the existing town modes. Home interiors use a separate cutaway view. Shops share a furnished layout. Wall sections are decorative. Young children and pets appear at home and have shared activities. They do not navigate town independently. There is no death or estate settlement.
+
+### Offline edition
+
+After installing the development dependencies, run `npm run build:offline` and open `dist/Willowbrook.html` in a modern browser with WebGL 2. The file embeds Three.js and the game modules. Optional local AI still needs its configured service. Browser storage can differ between the deployed game and a local file. Use **Settings → Export save file** and **Import save file** to transfer a town. Keep a backup before opening a newer save in an older version.
+
 
 ## Home Screen widget (iPhone/iPad, Scriptable)
 `widget/Willowbrook.js` runs the **real Willowbrook simulation** in a Home Screen widget using the free [Scriptable](https://scriptable.app) app. No server, no internet.

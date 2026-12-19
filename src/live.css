@@ -1,0 +1,27 @@
+#livePanel{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(68px + var(--sab));width:min(460px,96vw);padding:10px 12px;border-radius:20px;color:#fff;background:#153936f5;box-shadow:0 6px 25px #0f302d40;font-size:13px;max-height:calc(100dvh - 145px);overflow:auto}
+body.sheet-open #livePanel,body.panel-open #livePanel,body.living #ticker,body.living #hint,#livePanel[hidden],#liveMenu[hidden]{display:none}
+#livePanel button{font-size:12px;min-height:36px;min-width:30px;padding:0 9px;border-radius:10px;background:#ffffff19;color:white}
+#liveActions,#liveQueue,#liveMenu{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+#liveActions{justify-content:space-between}
+#liveActions button:first-child,#dock #liveBtn{background:#ffcf76;color:#213f36}
+#liveMenu{border-bottom:1px solid #ffffff33;padding-bottom:8px;margin-bottom:8px;max-height:19dvh;overflow:auto}
+#liveMenu div{padding:3px 5px;color:#fce3ae}
+#liveMenu div:first-child{width:100%}
+#liveStatus{padding:6px 0;font-weight:600;color:#ffdc97}
+#liveNeeds{display:grid;grid-template-columns:repeat(3,1fr);gap:5px 12px;text-transform:capitalize;font-size:12px}
+#liveNeeds div:after{display:block;content:"";height:4px;border-radius:3px;margin-top:2px;background:linear-gradient(to right,var(--fill) var(--level),#ffffff26 var(--level))}
+#liveQueue:not(:empty){padding-top:8px}
+#liveQueue button:first-child{background:#387865}
+@media(max-width:480px){#dock button{padding:0 6px}#dock button svg{display:none}#livePanel button{padding:0 6px}#livePanel{padding:8px}}
+@media(min-width:900px){#livePanel{left:18px;transform:none;width:380px}#liveMenu{max-height:28dvh}}
+@media(max-height:500px){#livePanel{left:8px;transform:none;width:340px}#liveMenu{max-height:26dvh}}
+#dock button{min-width:44px}
+#liveMenu input,#liveMenu select{background:#fff3da;color:#193735;border:0;border-radius:9px;padding:7px;min-height:38px;max-width:100%;font:inherit}
+#liveMenu input{font-size:16px}
+@media(max-width:480px){#liveMenu{max-height:16dvh}}
+@media(max-width:340px){#liveActions button{padding:0 4px;font-size:11px}}
+#liveActions button:first-child{max-width:110px;overflow:hidden;white-space:nowrap}
+.portrait{width:23px;height:25px;flex-shrink:0;border-radius:45%;background:radial-gradient(circle at 35% 46%,#35281e 1px,transparent 1.4px),radial-gradient(circle at 65% 46%,#35281e 1px,transparent 1.4px),linear-gradient(var(--hair) 28%,var(--skin) 29% 75%,var(--shirt) 76%)}
+@media(max-width:370px){.portrait{display:none}}
+#liveActions button:last-child{font-size:20px}
+#liveNeeds div{font-variant-numeric:tabular-nums}

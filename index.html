@@ -235,6 +235,7 @@ body.panel-open #dock,body.panel-open #ticker{opacity:0;pointer-events:none;tran
   #sMore{max-height:22dvh}
 }
 </style>
+<link rel="stylesheet" href="./src/live.css">
 </head>
 <body class="mode-title">
 <div id="scene"></div>
@@ -252,8 +253,13 @@ body.panel-open #dock,body.panel-open #ticker{opacity:0;pointer-events:none;tran
   <div id="hint" class="glass">Drag to orbit · Pinch to zoom · Tap a resident or building</div>
   <div id="toast" class="glass" role="status"></div>
   <button id="ticker" aria-label="Latest town news — open happenings" tabindex="-1"><span aria-hidden="true">📰</span><span id="tickerText"></span></button>
+  <section id="livePanel" hidden aria-label="Live mode">
+    <div id="liveMenu" hidden></div><div id="liveActions"></div>
+    <div id="liveStatus"></div><div id="liveNeeds"></div><div id="liveQueue"></div>
+  </section>
   <div id="dock" class="pill glass">
     <button id="townBtn" aria-label="Town: dashboard, newspaper, places and play modes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 0 1-2-2z"/><path d="M17 8h3v9a2 2 0 0 1-2 2"/><path d="M7 9h7M7 12.5h7M7 16h4"/></svg>Town</button>
+    <button id="liveBtn">Live</button>
     <button id="people" aria-label="Show residents"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c.6-3.4 3-5.5 6-5.5s5.4 2.1 6 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.4.2 4.1 2 4.5 4.9"/></svg>People</button>
     <button id="resetCam" aria-label="Reset camera"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg>View</button>
     <button id="save" aria-label="Save town"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg>Save</button>
@@ -315,7 +321,7 @@ body.panel-open #dock,body.panel-open #ticker{opacity:0;pointer-events:none;tran
       <button id="btnNew">New Game</button>
       <button id="btnSettings" class="ghost">Settings</button>
     </div>
-    <p class="ver" id="verWelcome">v0.7.0</p>
+    <p class="ver" id="verWelcome">v0.8.0</p>
   </div>
 </div>
 
@@ -350,18 +356,19 @@ body.panel-open #dock,body.panel-open #ticker{opacity:0;pointer-events:none;tran
       <input id="importFile" type="file" accept="application/json,.json" hidden>
       <button id="setDelete" class="danger">Delete saved town</button>
     </div>
-    <p class="ver" id="verSettings">Tiny Living World v0.7.0</p>
+    <p class="ver" id="verSettings">Tiny Living World v0.8.0</p>
   </div>
 </div>
 
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js';
+import { createLive } from './src/live.js';
 import { buildWorld } from './src/world.js';
-import { buildCharacter, animateCharacter, makeBubble, createNav, insideFootprint, FOOTPRINTS, segmentBlocked, moodOf, setDynamicFootprint } from './src/residents.js';
+import { LOOKS, buildCharacter, animateCharacter, makeBubble, createNav, insideFootprint, FOOTPRINTS, segmentBlocked, moodOf, setDynamicFootprint } from './src/residents.js';
 import { createMind } from './src/ai/mind.js';
 import { Society, SAVE_FORMAT, money, CATEGORIES, AMBITIONS, DAY, WEEKDAYS, weekday, HOUSE, TYCOON } from './src/sim/society.js';
 
-const GAME_VERSION = '0.7.0';
+const GAME_VERSION = '0.8.0';
 const SAVE_KEY = 'tlw-save';          // unchanged from v0.1 so existing saves keep working
 const SETTINGS_KEY = 'tlw-settings';
 const $ = id => document.getElementById(id);
@@ -431,10 +438,10 @@ const SITE_NAME = i => i < sites.length ? sites[i][2] : ['Community Garden', 'Ol
 let society = Society.create(newSeed());
 function newSeed() { return (Date.now() ^ Math.floor(Math.random() * 1e9)) >>> 0; }
 const person = r => society.s.people[r.pid];
-const residents = data.map(([name, job, color, x, z], i) => {
-  const ch = buildCharacter(name); scene.add(ch.root);
+function makeResident([name, job, color, x, z], i, model = name) {
+  const ch = buildCharacter(model); scene.add(ch.root);
   const bubble = makeBubble(); ch.root.add(bubble);
-  const r = { name, pid: 'R' + (i + 1), color: ch.swatch, g: ch.root, rig: ch.rig, hit: ch.hit, bubble, home: [x, z], dest: [x, z], state: 'Starting the day', reason: '', id: i, decSeq: -1,
+  const r = { name, model, pid: 'R' + (i + 1), color: ch.swatch, g: ch.root, rig: ch.rig, hit: ch.hit, bubble, home: [x, z], dest: [x, z], state: 'Starting the day', reason: '', id: i, decSeq: -1,
     homeSite: siteIndexAt(x, z), pos: new THREE.Vector3(x, 0, z), prev: new THREE.Vector3(x, 0, z), path: [], pi: 0, inside: -1, enterAt: -1, site: -1, spot: null, atSpot: false,
     talkUntil: -1, talkWith: null, talkKind: null, walking: false, walkW: 0, phase: 0, yaw: 0, faceYaw: 0, lastX: x, lastZ: z, thoughtAt: 4 + i * 1.3 };
   // needs live in the simulation; these accessors keep the v0.2 visuals and mood code unchanged
@@ -443,7 +450,21 @@ const residents = data.map(([name, job, color, x, z], i) => {
   Object.defineProperty(r, 'friendships', { get: () => Object.fromEntries(Object.entries(person(r).rel).filter(([, x]) => x.chats > 0).map(([id, x]) => [society.s.people[id].name, x.chats])) });
   Object.defineProperty(r, 'memories', { get: () => person(r).memories.map(m => m.text) });
   return r;
-});
+}
+const residents = data.map((row,i) => makeResident(row,i));
+function syncPopulation(reload = false) {
+  if (reload) {
+    for (const r of residents.splice(data.length)) {
+      releaseSpot(r); scene.remove(r.g); r.g.remove(r.bubble);
+      r.g.traverse(o => o.geometry?.dispose()); r.bubble.material.dispose();
+    }
+  }
+  for (let p; (p = society.s.people['R' + (residents.length+1)]);) {
+    const [x,z] = SITE_POS[society.s.plots[p.home].site];
+    const r = makeResident([p.name,null,null,x,z], residents.length, p.model === 'Emma' ? 'Emma' : 'Ethan');
+    residents.push(r); placeAt(r,x,z);
+  }
+}
 const byPid = pid => residents[+pid.slice(1) - 1];
 function releaseSpot(r) { if (r.spot) { r.spot.owner = -1; r.spot = null; } r.atSpot = false; }
 // Put a resident at a position; anyone standing inside a building (e.g. v0.1 saves) is moved to its door, indoors.
@@ -502,7 +523,7 @@ function societyFrom(saved) {
 }
 function applySave(saved) {
   if (saved) saved = sanitizeSave(saved);
-  society = societyFrom(saved); society.setMindEnabled(settings.aiEnabled); syncClock();
+  society = societyFrom(saved); syncPopulation(true); society.setMindEnabled(settings.aiEnabled); syncClock();
   events = saved?.events ?? ['Welcome to Willowbrook!'];
   lastEventSeq = society.s.seq.ev; seenEdition = saved?.seenEdition ?? society.s.seq.ed;
   residents.forEach(r => { r.decSeq = -1; });
@@ -514,13 +535,13 @@ function applySave(saved) {
   });
   else residents.forEach(r => placeAt(r, r.home[0], r.home[1]));
   if (saved?.saveFormat >= 5) residents.forEach((r, i) => { const p = saved.residents?.[i]; if (p && Number.isInteger(p.site) && p.site >= 0 && nav.sites[p.site]) { r.site = p.site; r.state = person(r).decision?.label || r.state; } });
-  syncPlots(true); renderEvents();
+  syncPlots(true); renderEvents(); live.reset();
 }
 function resetWorld() {
-  society = Society.create(newSeed()); society.setMindEnabled(settings.aiEnabled); syncClock(); events = ['Welcome to Willowbrook!']; lastEventSeq = society.s.seq.ev; seenEdition = 0;
+  society = Society.create(newSeed()); syncPopulation(true); society.setMindEnabled(settings.aiEnabled); syncClock(); events = ['Welcome to Willowbrook!']; lastEventSeq = society.s.seq.ev; seenEdition = 0;
   for (const r of residents) { placeAt(r, r.home[0], r.home[1]); r.yaw = r.faceYaw = 0; r.dest = [...r.home]; r.state = 'Starting the day'; r.decSeq = -1; }
   for (const w of workers) { w.g.visible = false; w.job = null; w.state = 'off'; }
-  closeSheet(); closePanels(); syncPlots(true); renderEvents();
+  closeSheet(); closePanels(); syncPlots(true); renderEvents(); live.reset();
 }
 function renderEvents() {
   $('events').replaceChildren(...events.slice(0, 8).map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
@@ -624,7 +645,7 @@ function greetings() { // passers-by stop briefly, face each other and say hi
     const a = residents[i], b = residents[j];
     if (a.inside >= 0 || b.inside >= 0 || a.talkUntil > simNow() || b.talkUntil > simNow() || !(a.walking || b.walking)) continue;
     if (Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > 1.4) continue;
-    const k = i * 8 + j, T = simNow(); if ((greetCooldown.get(k) ?? -Infinity) > T) continue;
+    const k = i + "/" + j, T = simNow(); if ((greetCooldown.get(k) ?? -Infinity) > T) continue;
     greetCooldown.set(k, T + 90); pauseTogether(a, b, 1.2, 'hi');
   }
 }
@@ -669,7 +690,7 @@ function feedEvents() {
   if (ed && ed.no > seenEdition) { seenEdition = ed.no; if (ed.stories.length) flashTicker('The Willowbrook Times: ' + ed.stories[0].headline, () => openTown('times')); }
 }
 function step(dt) {
-  society.advance(dt); syncClock();
+  live.tick(dt); society.advance(dt); syncClock();
   for (const r of residents) {
     r.prev.copy(r.pos);
     const d = person(r).decision;
@@ -722,6 +743,36 @@ function save(quiet = false) {
   if (!quiet) { log('Town saved to this browser.'); toast('Town saved ✓'); }
   return true;
 }
+const live = createLive({
+  THREE, scene, looks:LOOKS, getSociety: () => society, residents, toast, inspect: openSheet, syncPopulation, ambitions: AMBITIONS,
+  focus(r) { atHome = false; want.dist = 28; want.target.set(r.pos.x, 0, r.pos.z); },
+  stop(r) {
+    releaseSpot(r); r.path = []; r.pi = 0; r.enterAt = -1; r.talkUntil = -1; r.talkWith = null;
+    r.dest = [r.pos.x, r.pos.z]; r.walking = false;
+  },
+  dress(r, look) {
+    if (!look && !r.custom) return;
+    const ch = buildCharacter(r.model, look);
+    ch.root.position.copy(r.g.position); ch.root.add(r.bubble);
+    scene.remove(r.g); r.g.traverse(o => o.geometry?.dispose());
+    r.g = ch.root; r.rig = ch.rig; r.hit = ch.hit; r.custom = !!look; scene.add(r.g);
+  },
+  route(r, a) {
+    const si = society.s.plots[a.plot].site;
+    if (a.kind !== 'Walk') {
+      planRoute(r, si, { enter: !a.other && a.kind!=='Exercise' && a.kind!=='Leave' && siteState(si).enterable, sleep: a.kind === 'Sleep' });
+      return;
+    }
+    r.inside = -1; r.site = -1;
+    const { x, z } = a;
+    const nearest = nav.nodes.map((n,i) => ({ n,i,d:Math.hypot(n.x-x,n.z-z) }))
+      .sort((a,b) => a.d-b.d);
+    const end = !insideFootprint(x,z,.25) && nearest.find(({n}) => !segmentBlocked(n.x,n.z,x,z));
+    const { n,i } = end || nearest[0];
+    r.path = nav.path(r.pos,i); r.dest = [n.x,n.z];
+    if (end) { r.path.push({x,y:0,z}); r.dest = [x,z]; }
+  }
+});
 applySave(readSave());
 
 /* ================= Camera ================= */
@@ -812,12 +863,7 @@ function clampWant() {
 }
 function updateCamera(dt) {
   if (!(dt > 0)) return;
-  const pointerActive = pointers.size > 0;
-  if (!pointerActive && (vel.theta || vel.phi)) {
-    want.theta += vel.theta * dt; want.phi += vel.phi * dt;
-    const decay = Math.exp(-dt * 5); vel.theta *= decay; vel.phi *= decay;
-    if (Math.abs(vel.theta) < .01 && Math.abs(vel.phi) < .01) vel.theta = vel.phi = 0;
-  }
+  if (live.follow && !selected) want.target.set(live.follow.pos.x, 0, live.follow.pos.z);
   if (follow && selected) want.target.set(selected.g.position.x, 0, selected.g.position.z);
   clampWant();
   const k = 1 - Math.exp(-dt * SMOOTH);
@@ -862,7 +908,7 @@ canvas.addEventListener('pointermove', e => {
   }
   g.moved += Math.abs(dx) + Math.abs(dy);
   if (g.moved < TAP_SLOP) return;
-  if (g.mode === 'pan') { panBy(dx, dy); return; }
+  if (g.mode === 'pan') { live.pan(); panBy(dx, dy); return; }
   if (g.mode === 'orbit') {
     const s = ROT * settings.sensitivity, now = e.timeStamp, dt = Math.max(1, now - g.lastT) / 1000; g.lastT = now; // event time, not handler time
     want.theta -= dx * s; want.phi = clamp(want.phi - dy * s, LIMITS.phiMin, LIMITS.phiMax);
@@ -880,7 +926,14 @@ function endPointer(e, cancelled) {
     const tap = !cancelled && !g.multi && g.moved < TAP_SLOP && g.mode !== 'pan'; // a press that never moved, even a slow one
     if (tap) { vel.theta = vel.phi = 0; pick(e.clientX, e.clientY); }
     else if (g.mode !== 'orbit' || now - g.lastT > 90 || g.multi) { vel.theta = vel.phi = 0; } // only fling on a fresh release
-    vel.theta = clamp(vel.theta, -4, 4); vel.phi = clamp(vel.phi, -3, 3);
+    // Integrate the full exponential fling at release. The existing camera easing
+    // follows this fixed target, so slow frames cannot stretch the travel distance.
+    if (!cancelled) {
+      want.theta += clamp(vel.theta, -4, 4) / 5;
+      want.phi += clamp(vel.phi, -3, 3) / 5;
+      clampWant();
+    }
+    vel.theta = vel.phi = 0;
     g.mode = 'none';
   }
 }
@@ -898,9 +951,10 @@ function pick(x, y) {
   const hits = raycaster.intersectObjects(outdoors.map(c => c.hit), false);
   let r = hits.length ? outdoors.find(c => c.hit === hits[0].object) : null;
   if (!r) { // forgiving touch target: nearest resident within 44px
-    let best = 44;
+    let best = live.active ? 18 : 44;
     for (const c of outdoors) { _p.set(c.g.position.x, 1.2, c.g.position.z).project(camera); if (_p.z > 1) continue; const d = Math.hypot((_p.x + 1) / 2 * innerWidth - x, (1 - _p.y) / 2 * innerHeight - y); if (d < best) { best = d; r = c; } }
   }
+  if (live.active) return live.pick(r, pickPlot(x,y), groundAt(x,y), x,y);
   if (r) { openSheet(r); return; }
   const pid = pickPlot(x, y); if (pid) openPlace(pid, false);
 }
@@ -996,6 +1050,7 @@ function activityText(r) {
   const at = i => SITE_NAME(i), d = person(r).decision;
   if (r.inside >= 0) return d?.kind === 'sleep' ? (r.inside === r.homeSite || society.s.plots[person(r).home]?.site === r.inside ? 'Asleep at home' : 'Resting') : (d && d.plot && society.s.plots[d.plot].site === r.inside ? d.label : 'Inside ' + at(r.inside));
   if (r.talkUntil > simNow() && r.talkWith) return (r.talkKind === 'hi' ? 'Saying hi to ' : r.talkKind === 'argue' ? 'Arguing with ' : 'Chatting with ') + r.talkWith.name;
+  if (r.site<0 && d?.manual) return d.label;
   if (r.path.length - r.pi > 0) return 'Walking to ' + at(r.site) + (d ? ' · ' + d.label[0].toLowerCase() + d.label.slice(1) : '');
   if (d) return d.label;
   if (r.atSpot) return (ACT_TEXT[r.pose] || 'Hanging out') + ' · ' + at(r.site);
@@ -1344,7 +1399,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 $('pause').onclick = () => { paused = !paused; $('pause').textContent = paused ? '▶' : 'Ⅱ'; $('pause').setAttribute('aria-label', paused ? 'Resume' : 'Pause'); };
 $('speed').onclick = () => { speed = speed === 1 ? 3 : speed === 3 ? 10 : 1; $('speed').textContent = speed + '×'; };
 $('people').onclick = nextResident;
-$('resetCam').onclick = () => resetCamera();
+$('resetCam').onclick = () => { live.pan(); resetCamera(); };
 $('save').onclick = () => save();
 function setFeed(open) { $('feed').classList.toggle('open', open); $('feed').setAttribute('aria-hidden', String(!open)); $('clockPill').setAttribute('aria-expanded', String(open)); if (open) $('ticker').classList.remove('show'); }
 $('clockPill').onclick = () => setFeed(!$('feed').classList.contains('open'));
@@ -1548,14 +1603,16 @@ function frame(t) {
   if (!started) want.theta += delta * .05; // gentle idle orbit behind the title screen
   updateCamera(delta);
   world.update(delta, t / 1000, minutes);
+  live.weather(started, t / 1000);
   const c = 'Day ' + day + ' · ' + fmtTime(minutes); if (c !== lastClock) { $('clock').textContent = c; lastClock = c; }
   updateResidents(delta, t / 1000);
-  ring.visible = !!selected && selected.inside < 0; if (selected) { ring.position.set(selected.g.position.x, selected.g.position.y + .17, selected.g.position.z); ring.material.opacity = .65 + Math.sin(t / 250) * .25; }
-  if ((sheetTick += delta) > .4) { sheetTick = 0; if (selected) updateSheet(false); if (townOpen) renderTown(false); if (selectedPlot) renderPlace(false); updateWallet(false); }
+  const marked = selected || live.actor;
+  ring.visible = !!marked && marked.inside < 0; if (marked) { ring.position.set(marked.g.position.x, marked.g.position.y + .17, marked.g.position.z); ring.material.opacity = .65 + Math.sin(t / 250) * .25; }
+  if ((sheetTick += delta) > .4) { sheetTick = 0; live.status(); if (selected) updateSheet(false); if (townOpen) renderTown(false); if (selectedPlot) renderPlace(false); updateWallet(false); }
   updatePlotChip(); updateSpeech();
   if (settings.aiEnabled) mind.pump();
   if (started && settings.autosave && (autosaveTick += delta) > 120) { autosaveTick = 0; save(true); }
-  renderer.render(scene, camera);
+  if (!started || selected || townOpen || selectedPlot || !live.draw(renderer)) renderer.render(scene, camera);
   lastRenderInfo.calls = renderer.info.render.calls; lastRenderInfo.triangles = renderer.info.render.triangles;
 }
 const lastRenderInfo = { calls: 0, triangles: 0 };

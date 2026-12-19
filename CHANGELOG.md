@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.8.0 — Live Mode
+
+- Choose Live to control a resident, queue activities, visit neighbors and switch households.
+- Create residents, develop skills, date, marry, adopt and furnish two floors of a home.
+- Added seasonal weather, festivals, an offline HTML build and mobile gameplay tests.
+- Live Mode data is optional in format 5. Existing towns can continue without enabling it.
+
 ## v0.7.0 — Tycoon
 Play the property game yourself. Town → Play → **Tycoon**.
 

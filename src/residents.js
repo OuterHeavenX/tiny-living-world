@@ -61,8 +61,10 @@ const darker = (c, k = .75) => new THREE.Color(c).multiplyScalar(k).getHex();
 const HIP_Y = .9, SHOULDER_Y = 1.57, SHOULDER_X = .33, NECK_Y = 1.66;
 
 /* ======================= CHARACTER BUILDER ======================= */
-export function buildCharacter(name) {
-  const L = LOOKS[name]; const skin = L.skin;
+export function buildCharacter(name, look = {}) {
+  const base = LOOKS[name];
+  const L = { ...base, top: look.top ?? base.top, skin: look.skin ?? base.skin, scale: look.scale ?? base.scale,
+    hair: [look.style ?? base.hair?.[0], look.hairColor ?? base.hair?.[1]] }; const skin = L.skin;
   const root = new THREE.Group(); root.name = 'resident:' + name;
   const body = new THREE.Group(); root.add(body);
   // ---- body (pelvis, torso, clothing) ----
@@ -186,7 +188,8 @@ export function animateCharacter(r, dt, t) {
   // blend walking on top
   T.lL += s * .62 * w; T.lR -= s * .62 * w; T.aLx += -s * .5 * w; T.aRx += s * .5 * w;
   T.by += Math.abs(s) * .05 * w; T.brx += .06 * w;
-  const k = 1 - Math.exp(-dt * 9);
+  // Faster limb response keeps the stride visible at 10× simulation speed.
+  const k = 1 - Math.exp(-dt * (9 + 20 * w));
   for (const key in T) j[key] += (T[key] - j[key]) * k;
   legL.rotation.x = j.lL; legR.rotation.x = j.lR;
   armL.rotation.set(j.aLx, 0, j.aLz); armR.rotation.set(j.aRx, 0, j.aRz);
